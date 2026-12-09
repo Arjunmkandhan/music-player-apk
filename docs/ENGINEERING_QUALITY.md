@@ -7,3 +7,5 @@ Preserve pinned dependencies, local wrapper and local-only emulator testing. Hos
 Mini-player acceptance: play/pause, next, expand, no-track hidden state, progress, TalkBack action labels, 48dp controls, large fonts, narrow width, rotation and background/foreground. Pending device verification.
 
 Further work: audit all screens for lifecycle-aware collection, loading/empty/error states, adaptive layouts, design tokens and touch targets. Characterize behavior before refactoring; profile before optimizing. Evaluate Kotlin formatter/static analyzer compatibility before introducing it. Preserve existing playback, storage and migration contracts.
+
+Agent checks: `python scripts/context_map.py --check` before Android setup in CI. Use Python 3.9+ and Git. Query `python scripts/context_map.py playback --scope main --limit 15` or `python scripts/context_map.py --file PlayerController.kt` for bounded navigation; candidate tests/imports are not a complete call graph.

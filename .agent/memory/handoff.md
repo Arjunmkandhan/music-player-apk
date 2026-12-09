@@ -1,6 +1,6 @@
 # Handoff
-- Goal: CONTEXT-01 memory-first mapping and documentation pruning on fix/engineering-quality-and-ui.
-- Completed: startup router, compact memory, on-demand map tool and history index; historical originals retained at ea0da78dd9c2c1ebe9869b21f0451507933727da.
-- Decisions: preserve runtime code, schemas, tests, releases and user constraints; no main merge.
-- Verification: repository paths inspected; mapping/CI execution pending. QUALITY-01 UI/build and LIB-01..09 device acceptance remain pending.
-- Next: run python scripts/context_map.py --check; inspect branch CI; use task map for a targeted UI/quality slice and local device acceptance.
+- Goal: CONTEXT-01/02 memory-first mapping and comment-only source orientation on fix/engineering-quality-and-ui.
+- Completed: compact startup, history index, task-map skill, checked mapper, all 114 Kotlin ownership headers (83 main, 21 JVM, 10 device).
+- Decisions: preserve runtime code, schemas, dependencies and test logic; no main merge; historical records available in docs/HISTORY.md.
+- Verification: Git tree coverage and reversible comment-only edits verified; mapper passed synthetic checkout and negative stale-path test; full-checkout CI and device tests pending.
+- Next: inspect branch CI; run python scripts/context_map.py --check in real checkout; continue QUALITY-02 and local beta acceptance.

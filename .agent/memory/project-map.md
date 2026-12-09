@@ -5,7 +5,7 @@
 - Entry: P/MainActivity.kt (Compose host); P/MusicPlayerApplication.kt (app setup); app/src/main/AndroidManifest.xml (permissions/services).
 - Routes: P/ui/navigation/AppNavGraph.kt; Songs, Videos, Browse, Playlists, YouTube, More; More links settings/history/import/dynamic playlists.
 - Local library: P/data/local/{StorageScanner,LibraryScanScope,MediaLibraryRepository,LibraryScanStateRepository}.kt; P/ui/{songs,videos,browse}; T/data/local.
-- Storage: P/data/local/AppDatabase.kt, Converters.kt, dao/, entity/; migration evidence app/schemas/; I/data/local.
+- Storage: P/data/local/{AppDatabase,Converters}.kt; P/data/local/{dao,entity}/; migration evidence app/schemas/; I/data/local.
 - Playback: P/player/{PlaybackService,PlayerController,PlaylistQueuePolicy}.kt; P/ui/components/{MiniPlayerBar,FullPlayerSheet}.kt; queue tests T/ui/playlists.
 - Ordinary playlists: P/ui/playlists/ -> P/data/local/dao/PlaylistDao.kt; T/data/local/dao; T/ui/playlists.
 - History: P/ui/history/ -> P/data/local/dao/PlaybackHistoryDao.kt.
@@ -16,6 +16,6 @@
 - Remote playlists: P/ui/dynamicplaylists/ -> P/download/{BatchJobRepository,PlaylistBatchWorker,DynamicPlaylistSyncRepository,DynamicPlaylistArchiveRepository,DynamicPlaylistIntegrityRepository}.kt -> P/data/local/dao/{BatchJobDao,DynamicPlaylistDao}.kt; I/download.
 - Publishing: P/download/{DownloadFilePublisher,BatchMediaRegistrationRepository}.kt; T/download; I/download.
 - Matching: P/data/youtube/YouTubeTrackMatcher.kt; T/data/youtube.
-- Settings: P/ui/settings/AppSettingsRepository.kt, SettingsScreen.kt; about P/ui/about/AboutScreen.kt.
-- Exact files/symbols: python scripts/context_map.py [query]; see .agent/skills/task-map/SKILL.md.
+- Settings: P/ui/settings/{AppSettingsRepository,SettingsScreen}.kt; about P/ui/about/AboutScreen.kt.
+- Exact files/symbols: python scripts/context_map.py [query] or --file <filename>; see .agent/skills/task-map/SKILL.md.
 - Build/test recipes: docs/ENGINEERING_QUALITY.md. Detailed historical decisions: docs/HISTORY.md.

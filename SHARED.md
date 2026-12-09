@@ -1,7 +1,7 @@
 # Ownership and coordination
 | Task | Owner | Paths | Status |
 |---|---|---|---|
-| CONTEXT-02 | ChatGPT GPT-6.2 | comment-only file ownership labels; no runtime edits | LOCKED |
+| CONTEXT-02 | ChatGPT GPT-6.2 | 114 comment-only Kotlin ownership labels and mapper | IMPLEMENTED / FULL CI PENDING; implementation lock released |
 | CONTEXT-01 | ChatGPT GPT-6.2 | agent memory/docs/mapping | IMPLEMENTED / VERIFICATION PENDING; implementation lock released |
 | QUALITY-01 | ChatGPT GPT-6.2 | MiniPlayerBar, strings, CI, quality docs | IMPLEMENTED / VERIFICATION PENDING |
 | LIB-01..09 | User device acceptance | library/playlist/player | LOCAL VERIFICATION PENDING; coordinate related changes |
