@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.songs
 
+// Context: Owns local audio projection, filtering, sorting and library actions.
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope

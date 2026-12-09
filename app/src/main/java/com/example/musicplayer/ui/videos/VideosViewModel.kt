@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.videos
 
+// Context: Owns local video projection, filtering, sorting and library actions.
+
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider

@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.videos
 
+// Context: Local video list, search, selection and playback actions.
+
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
