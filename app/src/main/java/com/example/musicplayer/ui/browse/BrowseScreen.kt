@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.browse
 
+// Context: Folder browsing and local-media actions.
+
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.clickable

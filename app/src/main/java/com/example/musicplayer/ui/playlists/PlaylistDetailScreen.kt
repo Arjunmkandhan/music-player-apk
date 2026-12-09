@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.playlists
 
+// Context: Ordinary playlist detail, order and track actions.
+
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox

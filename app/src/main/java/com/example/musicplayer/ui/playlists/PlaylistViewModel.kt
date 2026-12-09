@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.playlists
 
+// Context: Owns ordinary playlist state and membership operations.
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope

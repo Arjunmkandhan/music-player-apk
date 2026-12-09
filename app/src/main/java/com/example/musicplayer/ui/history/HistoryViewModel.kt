@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.history
 
+// Context: Owns playback history state and clear-history operations.
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope

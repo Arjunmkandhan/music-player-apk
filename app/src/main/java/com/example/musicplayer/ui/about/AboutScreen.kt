@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.about
 
+// Context: Displays installed app identity, version and attribution.
+
 import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*

@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.settings
 
+// Context: Persists app settings and playback preferences.
+
 import android.content.Context
 import androidx.media3.common.Player
 import kotlinx.coroutines.flow.MutableStateFlow
