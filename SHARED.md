@@ -19,6 +19,7 @@
 
 | Module / Package | Assigned Agent | Status | Locked File Paths | Last Updated |
 | :--- | :--- | :--- | :--- | :--- |
+| QUALITY-01 mini-player and CI quality | ChatGPT GPT-6.2 | `LOCKED` | `ui/components/MiniPlayerBar.kt`, `res/values/strings.xml`, `.github/workflows/android-ci.yml`, `.editorconfig`, quality docs and tests | 2026-12-09 |
 | LIB-01..LIB-09 ordinary library/playlist/player UX (Issue #20) | GPT-6 | `IMPLEMENTED — hosted CI passed on prior workflow commit; user-run local/device verification pending` | `app/src/main/java/com/example/musicplayer/ui/playlists/PlaylistDetailScreen.kt`, `app/src/main/java/com/example/musicplayer/ui/videos/VideosScreen.kt`, ui/songs, ui/playlists, ui/history, FastScroller, navigation, More, player, data/local, focused tests, app/schemas/**/3.json | 2026-12-03 |
 | CI-01 comprehensive Android verification | GPT-6 | `DONE — hosted scope passed in runs #407/#408; emulator/device execution remains local and user-owned` | `.github/workflows/android-ci.yml`, `VideosScreen.kt`, `TASKS.md`, `SHARED.md`, `LOGS.md`, `CHANGELOG_AGENT.md` | 2026-12-03 |
 | `gradle/` & `AndroidManifest.xml` | Setup / Human | `DONE` | `gradle/libs.versions.toml`, `app/build.gradle.kts`, `AndroidManifest.xml` | 2026-11-21 |
