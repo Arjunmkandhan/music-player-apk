@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.theme
 
+// Context: Shared typography definitions.
+
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily

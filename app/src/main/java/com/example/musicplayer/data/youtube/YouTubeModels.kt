@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.youtube
 
+// Context: Shared search and stream-selection models.
+
 /**
  * Classifies how a YouTube stream is packaged so the downloader and player know whether
  * audio and video are already combined or must be muxed locally.

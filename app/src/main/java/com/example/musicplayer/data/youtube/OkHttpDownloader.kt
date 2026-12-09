@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.youtube
 
+// Context: Bridges NewPipe network requests to OkHttp.
+
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient

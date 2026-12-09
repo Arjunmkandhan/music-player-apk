@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.components
 
+// Context: Compact player controls and current-track progress.
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column

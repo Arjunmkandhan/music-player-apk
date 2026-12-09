@@ -1,5 +1,7 @@
 package com.example.musicplayer.download
 
+// Context: Selects compatible stream options when retrying downloads.
+
 import com.example.musicplayer.data.youtube.StreamKind
 import com.example.musicplayer.data.youtube.YouTubeStreamOption
 

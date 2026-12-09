@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.components
 
+// Context: Reusable fast-scroll interaction and bounds calculations.
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
