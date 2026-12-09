@@ -1,6 +1,6 @@
 # Handoff
 - Goal: improve remote playlist downloads and detail, then add storage browsing, file management and video playback.
-- Completed: Phase 1 on `work/remote-playlists-and-browse`. Batch transfers refresh rejected URLs once, respect cooldowns, and recover missing tracks. Playlist actions resolve the latest job item for each occurrence across jobs.
-- Verification: 127 JVM tests, lint, debug and instrumentation APK builds passed. Public YouTube playlist and stream extraction worked. Spotify embed supplied a partial manifest. Android device playback, lifecycle recovery and throughput acceptance remain open.
+- Completed: Phases 1 and 2 on `work/remote-playlists-and-browse`. Remote playlists open on tracks, with a top-left actions menu, metadata chips and a saved custom order. Playback follows visible occurrence order.
+- Verification: 129 JVM tests, lint, and debug and instrumentation APK builds passed. Device playback, Compose instrumentation, narrow layouts and TalkBack checks remain open.
 - Constraints: keep the app working after each phase. Dispatch the full hosted run after phase 5. Preserve Room schema, scanner, single-download and unrelated playback behavior.
-- Next: Phase 2 uses TASKS.md to move playlist actions into the top-left menu and make the track list, sorting and reorder the primary interaction.
+- Next: Phase 3 uses TASKS.md to give Browse its own directory state and enumerate accessible storage.

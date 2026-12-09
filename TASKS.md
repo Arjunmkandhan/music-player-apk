@@ -19,8 +19,8 @@ Branch `work/remote-playlists-and-browse`, based on `main` at `18cf1727ae408f6bd
 | Phase | Deliverable | Status |
 |---|---|---|
 | 1 | Reliable remote playlist downloads | Implemented; device verification pending |
-| 2 | Track-first remote playlist detail | Planned |
-| 3 | Browse accessible storage | Pending phase 2 |
+| 2 | Track-first remote playlist detail | Implemented; device verification pending |
+| 3 | Browse accessible storage | Planned |
 | 4 | File and folder management | Pending phase 3 |
 | 5 | Video playback and Play as audio | Pending phase 4 |
 
@@ -48,6 +48,8 @@ Branch `work/remote-playlists-and-browse`, based on `main` at `18cf1727ae408f6bd
 - Put a labelled top-left three-dot menu next to Back. Include **Sync now**, **Play downloaded tracks**, **Download missing tracks**, **Retry downloads**, and entry points for download status, settings and archive/folder repair. Make per-track match, download and retry actions reachable, including when a newer batch exists. Keep progress and errors in row status or the downloads view, with confirmation for purge.
 - Match existing chip styling. Support source/custom order, Recent, Title, Album, Artist and Duration, with direction where applicable. Use available metadata and sort missing values consistently. Define Recent with a real date, such as a downloaded file's library date or a reliably stored occurrence-added time. Preserve complete, persisted custom reorder via a dedicated mode, with accessible move actions. Metadata sorting is a view and leaves custom order intact.
 - Verify row tap and menu playback, sort and queue order with duplicate occurrences, reorder after reopen, and all enabled menu actions. Check a narrow screen, large text, TalkBack labels, and loading/empty states.
+
+**Phase 2 results.** The track list opens directly, with playlist actions in the top-left overflow. Metadata sorts leave both stored orders intact. Recent uses the library date for downloaded files, and items without a value sort last in either direction. Custom reorder saves the full list of occurrence IDs. Playback starts at the tapped occurrence and preserves duplicates. All 129 JVM tests, Android lint, and debug and instrumentation APK builds passed. The compiled Compose test covers menu discovery, row playback, and custom order after reopening. Device execution, narrow-screen layout, large text and TalkBack checks are pending.
 
 ### Phase 3 — Browse accessible storage
 

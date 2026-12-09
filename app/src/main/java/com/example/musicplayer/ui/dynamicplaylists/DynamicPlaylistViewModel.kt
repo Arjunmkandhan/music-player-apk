@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import com.example.musicplayer.data.local.AppDatabase
 import com.example.musicplayer.data.local.StorageScanner
 import com.example.musicplayer.data.local.entity.BatchJobEntity
@@ -28,6 +29,7 @@ import com.example.musicplayer.data.source.SourceUrlClassifier
 import com.example.musicplayer.data.source.playlistForImport
 import com.example.musicplayer.data.youtube.YouTubeMatchSnapshotCodec
 import com.example.musicplayer.download.BatchJobRepository
+import com.example.musicplayer.download.isReadableNonEmptyMediaFile
 import com.example.musicplayer.download.DynamicPlaylistArchiveRepository
 import com.example.musicplayer.download.DynamicPlaylistArchiveStats
 import com.example.musicplayer.download.DynamicPlaylistIntegrityRepository
@@ -43,6 +45,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
@@ -242,17 +245,17 @@ class DynamicPlaylistViewModel(
     fun observeEntries(playlistId: Long): Flow<List<DynamicPlaylistEntryEntity>> =
         database.dynamicPlaylistDao().observeActiveEntries(playlistId)
 
-    fun observeJobDetail(playlistId: Long): Flow<PlaylistJobDetailState> =
-        combine(playlists, jobs) { allPlaylists, allJobs ->
-            PlaylistJobDetailState(
-                playlist = allPlaylists.firstOrNull { it.playlistId == playlistId },
-                jobs = allJobs.filter { it.dynamicPlaylistId == playlistId },
-            )
-        }.let { base ->
-            combine(base, observeEntries(playlistId), jobsRepository.observePlaylistItems(playlistId)) { state, entries, items ->
-                state.copy(entries = entries, itemsNewestFirst = items)
-            }
-        }
+    fun observeJobDetail(playlistId: Long): Flow<PlaylistJobDetailState> = combine(
+        database.dynamicPlaylistDao().observePlaylist(playlistId),
+        jobsRepository.observeJobs(),
+        observeEntries(playlistId),
+        jobsRepository.observePlaylistItems(playlistId),
+    ) { playlist, allJobs, entries, items ->
+        PlaylistJobDetailState(playlist, allJobs.filter { it.dynamicPlaylistId == playlistId }, entries, items)
+    }
+
+    fun observeMediaById(playlistId: Long) = database.dynamicPlaylistDao().observeActiveMedia(playlistId)
+        .map { items -> items.associate { it.id to it.toModel() } }
 
     fun syncPlaylist(playlistId: Long) {
         if (playlistId in _syncingPlaylistIds.value) return
@@ -317,27 +320,25 @@ class DynamicPlaylistViewModel(
         }
     }
 
-    fun updatePlaylistPreferences(
-        playlistId: Long,
-        orderedEnabled: Boolean,
-        dynamicSyncEnabled: Boolean,
-    ) {
+    fun setSourceOrder(playlistId: Long, enabled: Boolean) {
         viewModelScope.launch {
-            database.dynamicPlaylistDao().updatePlaylistPreferences(
-                playlistId = playlistId,
-                orderedEnabled = orderedEnabled,
-                dynamicSyncEnabled = dynamicSyncEnabled,
-                updatedAt = System.currentTimeMillis(),
-            )
+            database.dynamicPlaylistDao().updateOrderPreference(playlistId, enabled, System.currentTimeMillis())
         }
     }
 
-    /** Persists a complete custom-order permutation; source positions are never modified. */
-    fun reorderCustomEntries(playlistId: Long, orderedEntryIds: List<Long>) {
+    fun setDynamicSync(playlistId: Long, enabled: Boolean) {
         viewModelScope.launch {
-            val saved = database.dynamicPlaylistDao().reorderCustomEntries(playlistId, orderedEntryIds)
-            _message.value = if (saved) "Custom playlist order saved." else
-                "Playlist changed before the order could be saved. Refresh and try again."
+            database.dynamicPlaylistDao().updateSyncPreference(playlistId, enabled, System.currentTimeMillis())
+        }
+    }
+
+    /** Saves a complete custom order together with its default view. */
+    suspend fun saveCustomOrder(playlistId: Long, orderedEntryIds: List<Long>): Boolean {
+        val playlists = database.dynamicPlaylistDao()
+        return database.withTransaction {
+            if (!playlists.reorderCustomEntries(playlistId, orderedEntryIds)) return@withTransaction false
+            playlists.updateOrderPreference(playlistId, false, System.currentTimeMillis())
+            true
         }
     }
 
@@ -349,10 +350,13 @@ class DynamicPlaylistViewModel(
         playlistId: Long,
         displayedEntries: List<DynamicPlaylistEntryEntity>,
         startEntryId: Long? = null,
-    ): DynamicPlaylistPlaybackQueue {
+    ): DynamicPlaylistPlaybackQueue = withContext(Dispatchers.IO) {
         val mediaById = database.dynamicPlaylistDao().getPlayableMedia(playlistId)
-            .associate { media -> media.id to media.toModel() }
-        return buildDynamicPlaylistPlaybackQueue(displayedEntries, mediaById, startEntryId)
+            .asSequence()
+            .distinctBy { it.id }
+            .filter { isReadableNonEmptyMediaFile(it.filePath) }
+            .associate { it.id to it.toModel() }
+        buildDynamicPlaylistPlaybackQueue(displayedEntries, mediaById, startEntryId)
     }
 
     fun retryItem(jobId: String, entryId: Long) {
@@ -363,10 +367,10 @@ class DynamicPlaylistViewModel(
         }
     }
 
-    fun downloadMissingTracks(playlistId: Long, entryId: Long? = null) {
+    fun downloadMissingTracks(playlistId: Long, entryId: Long? = null, failedOnly: Boolean = false) {
         viewModelScope.launch {
             try {
-                val count = jobsRepository.queueMissingDownloads(playlistId, entryId)
+                val count = jobsRepository.queueMissingDownloads(playlistId, entryId, failedOnly)
                 _message.value = if (count == 0) "No missing tracks are ready to download." else "Queued $count track(s)."
             } catch (cancelled: CancellationException) {
                 throw cancelled

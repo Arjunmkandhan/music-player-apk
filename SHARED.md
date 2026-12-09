@@ -7,5 +7,6 @@
 | LIB-01..09 | User device acceptance | library/playlist/player | LOCAL VERIFICATION PENDING; coordinate related changes |
 | Remote playlists and Browse preparation | Codex | TASKS.md, SHARED.md, LOGS.md, .agent/memory/handoff.md | PLAN READY; planning lock released |
 | Remote playlists and Browse phase 1 | Codex | Batch worker and repository, remote download UI, focused tests and workflow docs | IMPLEMENTED; implementation lock released; device checks pending |
+| Remote playlists and Browse phase 2 | Codex | Remote playlist detail, ordering, verification and workflow docs | IMPLEMENTED; implementation lock released; device checks pending |
 
 Claim an explicit path lock here before edits; one owner for memory. Do not change shared model, Room, playback or worker contracts without coordination and a breaking-change record. Original frozen contracts and lock history: docs/HISTORY.md. Current handoff: .agent/memory/handoff.md.

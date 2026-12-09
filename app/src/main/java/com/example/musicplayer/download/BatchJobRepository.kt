@@ -450,7 +450,7 @@ class BatchJobRepository(
     }
 
     /** Queues current missing files without syncing or restarting already playable items. */
-    suspend fun queueMissingDownloads(playlistId: Long, entryId: Long? = null): Int = withContext(Dispatchers.IO) {
+    suspend fun queueMissingDownloads(playlistId: Long, entryId: Long? = null, failedOnly: Boolean = false): Int = withContext(Dispatchers.IO) {
         val (job, count) = database.withTransaction {
             val playlist = database.dynamicPlaylistDao().getPlaylist(playlistId)
                 ?: throw IllegalArgumentException("Remote playlist no longer exists.")
@@ -459,21 +459,27 @@ class BatchJobRepository(
                 "The playlist folder is unavailable. Restore it before downloading."
             }
             checkNoOtherActiveJob(playlistId)
-            createMissingJob(playlistId, entryId)
+            createMissingJob(playlistId, entryId, failedOnly)
         } ?: return@withContext 0
         enqueueCommittedJob(job.jobId)
         count
     }
 
     /** Called inside the transaction that checks for competing work. */
-    private suspend fun createMissingJob(playlistId: Long, entryId: Long? = null): Pair<BatchJobEntity, Int>? {
+    private suspend fun createMissingJob(
+        playlistId: Long,
+        entryId: Long? = null,
+        failedOnly: Boolean = false,
+    ): Pair<BatchJobEntity, Int>? {
         val playlists = database.dynamicPlaylistDao()
         val jobs = database.batchJobDao()
         val latestItems = jobs.getPlaylistItemsNewestFirst(playlistId).distinctBy { it.entryId }
             .associateBy { it.entryId }
         val missing = playlists.getActiveEntries(playlistId).filter { entry ->
+            val itemStatus = latestItems[entry.entryId]?.status
             (entryId == null || entry.entryId == entryId) &&
-                latestItems[entry.entryId]?.status != BatchJobItemStatus.AWAITING_SELECTION &&
+                (!failedOnly || itemStatus == BatchJobItemStatus.FAILED) &&
+                itemStatus != BatchJobItemStatus.AWAITING_SELECTION &&
                 !isMediaStillValid(entry.mediaId)
         }.take(MAX_REMOTE_PLAYLIST_TRACKS)
         if (missing.isEmpty()) return null

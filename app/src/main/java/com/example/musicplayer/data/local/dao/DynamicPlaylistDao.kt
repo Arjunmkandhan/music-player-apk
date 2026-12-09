@@ -27,6 +27,9 @@ interface DynamicPlaylistDao {
     @Query("SELECT * FROM dynamic_playlists WHERE playlist_id = :playlistId LIMIT 1")
     suspend fun getPlaylist(playlistId: Long): DynamicPlaylistEntity?
 
+    @Query("SELECT * FROM dynamic_playlists WHERE playlist_id = :playlistId LIMIT 1")
+    fun observePlaylist(playlistId: Long): Flow<DynamicPlaylistEntity?>
+
     @Query(
         "SELECT * FROM dynamic_playlists " +
             "WHERE provider = :provider AND remote_playlist_id = :remotePlaylistId LIMIT 1",
@@ -115,6 +118,13 @@ interface DynamicPlaylistDao {
     suspend fun getPlayableMedia(playlistId: Long): List<MediaItemEntity>
 
     @Query(
+        "SELECT DISTINCT media_items.* FROM dynamic_playlist_entries " +
+            "INNER JOIN media_items ON media_items.media_id = dynamic_playlist_entries.media_id " +
+            "WHERE dynamic_playlist_entries.playlist_id = :playlistId AND dynamic_playlist_entries.state = 'ACTIVE'",
+    )
+    fun observeActiveMedia(playlistId: Long): Flow<List<MediaItemEntity>>
+
+    @Query(
         "SELECT entry_id FROM dynamic_playlist_entries " +
             "WHERE playlist_id = :playlistId AND state = 'ACTIVE' " +
             "ORDER BY custom_position ASC, entry_id ASC",
@@ -172,6 +182,12 @@ interface DynamicPlaylistDao {
         dynamicSyncEnabled: Boolean,
         updatedAt: Long,
     ): Int
+
+    @Query("UPDATE dynamic_playlists SET ordered_enabled = :sourceOrder, updated_at = :now WHERE playlist_id = :playlistId")
+    suspend fun updateOrderPreference(playlistId: Long, sourceOrder: Boolean, now: Long)
+
+    @Query("UPDATE dynamic_playlists SET dynamic_sync_enabled = :enabled, updated_at = :now WHERE playlist_id = :playlistId")
+    suspend fun updateSyncPreference(playlistId: Long, enabled: Boolean, now: Long)
 
     @Query("SELECT COUNT(*) FROM dynamic_playlists")
     suspend fun countPlaylists(): Int

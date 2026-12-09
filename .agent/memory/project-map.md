@@ -14,6 +14,7 @@
 - Single download: P/download/{DownloadRepository,MediaDownloadWorker,DownloadRetrySelector,NativeMediaMuxer}.kt; T/download.
 - Link import: P/ui/linkimport/ -> P/data/source/{SourceUrlClassifier,PlaylistSourceParser,NewPipePlaylistParser,SpotifyEmbedPlaylistParser,SpotifyTrackMetadataRepository}.kt; T/data/source.
 - Remote playlists: P/ui/dynamicplaylists/ -> P/download/{BatchJobRepository,PlaylistBatchWorker,DynamicPlaylistSyncRepository,DynamicPlaylistArchiveRepository,DynamicPlaylistIntegrityRepository}.kt -> P/data/local/dao/{BatchJobDao,DynamicPlaylistDao}.kt; I/download.
+- Remote detail: P/ui/dynamicplaylists/{DynamicPlaylistDetailScreen,DynamicPlaylistOrdering,RemotePlaylistPanels}.kt; T/ui/dynamicplaylists; I/ui/dynamicplaylists.
 - Publishing: P/download/{DownloadFilePublisher,BatchMediaRegistrationRepository}.kt; T/download; I/download.
 - Batch stream selection and transfer: P/download/{BatchDownloadPolicy,BatchMediaTransfer}.kt; T/download/BatchDownloadPolicyTest.kt.
 - Matching: P/data/youtube/YouTubeTrackMatcher.kt; T/data/youtube.

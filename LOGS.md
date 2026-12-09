@@ -25,3 +25,9 @@ Earlier chronological entries are unchanged in Git at ea0da78dd9c2c1ebe9869b21f0
 - Branch `work/remote-playlists-and-browse`, Phase 1 commit. Updated provider import, batch transfer and recovery, playlist download actions, and their tests.
 - Passed `python3 scripts/context_map.py --check`, `git diff --cached --check`, and Gradle `:app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug` with 127 JVM tests and zero failures. A concurrent lint attempt hit a Kotlin analysis error. The final bounded-worker run passed.
 - Public probes returned 16 YouTube tracks, available YouTube video/audio streams, and a partial 50-track Spotify embed. Device instrumentation, real download and playback, and time to the first playable track are pending. Hosted CI is deferred until phase 5.
+
+## 2026-12-09 IST | Codex GPT-6 | Remote playlists and Browse phase 2
+
+- Branch `work/remote-playlists-and-browse`, Phase 2 commit. Added the track-first remote detail, top-left playlist actions, metadata sorting, persisted reorder, and regression coverage.
+- Passed `python3 scripts/context_map.py --check`, `git diff --cached --check`, and Gradle `:app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug` with 129 JVM tests and zero failures.
+- Device execution of Compose tests, narrow layouts, large text and TalkBack remain pending. Hosted CI is deferred until phase 5.
