@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.local
 
+// Context: Persists scan completion state across launches.
+
 import android.content.Context
 
 /** Stores scan completion separately from backed-up user settings. */

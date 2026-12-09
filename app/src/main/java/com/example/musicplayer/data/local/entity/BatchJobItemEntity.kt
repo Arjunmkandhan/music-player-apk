@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.local.entity
 
+// Context: Persisted per-occurrence download state and retry metadata.
+
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey

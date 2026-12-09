@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.local.entity
 
+// Context: Persisted parent record for a batch download job.
+
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey

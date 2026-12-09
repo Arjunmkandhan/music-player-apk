@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.local.dao
 
+// Context: Room queries and writes for indexed local media.
+
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
