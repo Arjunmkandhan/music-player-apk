@@ -1,5 +1,7 @@
 package com.example.musicplayer.download
 
+// Context: WorkManager execution for single-item media downloads.
+
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context

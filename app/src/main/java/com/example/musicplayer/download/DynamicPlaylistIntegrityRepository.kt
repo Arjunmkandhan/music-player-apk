@@ -1,5 +1,7 @@
 package com.example.musicplayer.download
 
+// Context: Checks and repairs remote playlist file/media associations.
+
 import android.os.Environment
 import com.example.musicplayer.data.local.AppDatabase
 import com.example.musicplayer.data.local.LibraryScanMode

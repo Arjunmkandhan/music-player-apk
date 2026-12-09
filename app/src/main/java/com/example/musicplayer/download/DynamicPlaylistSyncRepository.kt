@@ -1,5 +1,7 @@
 package com.example.musicplayer.download
 
+// Context: Reconciles remote manifests with persisted playlist occurrences.
+
 import com.example.musicplayer.data.local.AppDatabase
 import com.example.musicplayer.data.source.PlaylistParseResult
 import com.example.musicplayer.data.source.isImportable

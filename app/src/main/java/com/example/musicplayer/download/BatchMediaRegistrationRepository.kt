@@ -1,5 +1,7 @@
 package com.example.musicplayer.download
 
+// Context: Registers published media and occurrence links in Room.
+
 import androidx.room.withTransaction
 import com.example.musicplayer.data.local.AppDatabase
 import com.example.musicplayer.data.local.StorageScanner

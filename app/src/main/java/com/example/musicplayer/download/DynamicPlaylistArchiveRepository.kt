@@ -1,5 +1,7 @@
 package com.example.musicplayer.download
 
+// Context: Handles archive and purge lifecycle for remote playlist content.
+
 import androidx.room.withTransaction
 import com.example.musicplayer.data.local.AppDatabase
 import com.example.musicplayer.data.local.StorageScanner

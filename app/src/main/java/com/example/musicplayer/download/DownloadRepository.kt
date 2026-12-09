@@ -1,5 +1,7 @@
 package com.example.musicplayer.download
 
+// Context: Schedules and observes single-item downloads.
+
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.work.BackoffPolicy

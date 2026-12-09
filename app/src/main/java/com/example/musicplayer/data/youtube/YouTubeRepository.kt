@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.youtube
 
+// Context: YouTube extraction, search and stream-option retrieval.
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.Image

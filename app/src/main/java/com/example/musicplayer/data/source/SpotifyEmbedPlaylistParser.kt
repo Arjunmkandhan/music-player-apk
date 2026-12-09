@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.source
 
+// Context: Extracts public Spotify playlist occurrences from embed metadata.
+
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject

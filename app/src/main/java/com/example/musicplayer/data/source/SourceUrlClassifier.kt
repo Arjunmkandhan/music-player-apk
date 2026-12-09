@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.source
 
+// Context: Classifies supported public provider URLs before import.
+
 import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
