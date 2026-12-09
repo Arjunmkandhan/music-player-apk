@@ -1,5 +1,7 @@
 package com.example.musicplayer.download
 
+// Context: Checks aggregate completion outcomes from item states.
+
 import com.example.musicplayer.data.local.entity.BatchJobItemEntity
 import com.example.musicplayer.data.local.entity.BatchJobItemStatus
 import com.example.musicplayer.data.local.entity.BatchJobStatus

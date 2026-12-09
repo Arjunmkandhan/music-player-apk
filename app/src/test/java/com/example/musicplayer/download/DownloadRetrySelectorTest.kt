@@ -1,5 +1,7 @@
 package com.example.musicplayer.download
 
+// Context: Checks compatible stream selection for retries.
+
 import com.example.musicplayer.data.youtube.StreamKind
 import com.example.musicplayer.data.youtube.YouTubeStreamOption
 import org.junit.Assert.assertNull

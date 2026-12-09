@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.youtube
 
+// Context: Checks imported-track candidate scoring and ranking.
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows

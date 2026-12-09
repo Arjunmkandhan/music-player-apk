@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.local
 
+// Context: Checks library reconciliation safety boundaries.
+
 import com.example.musicplayer.data.local.entity.MediaItemEntity
 import com.example.musicplayer.data.local.entity.MediaType
 import java.io.File

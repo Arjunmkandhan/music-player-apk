@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.source
 
+// Context: Checks provider playlist parsing and occurrence handling.
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

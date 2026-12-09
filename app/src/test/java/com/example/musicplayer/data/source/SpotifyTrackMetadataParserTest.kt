@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.source
 
+// Context: Checks public Spotify track metadata parsing.
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
