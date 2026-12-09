@@ -261,3 +261,7 @@ V2.1.0 source changes are pushed to `feat/batch-dynamic-playlists`. No Gradle bu
 | V3-04 | Merge feature branch to main as authorized beta integration | MERGED — PR #19 squash-merged as bbb1cccee6dad4197a306161c583bfa6693717e9; post-merge hosted CI #415 pending; local device acceptance remains pending |
 
 **Release boundary:** User authorized a beta merge before local emulator/device acceptance. Keep LIB-01..LIB-09 as IMPLEMENTED / LOCAL VERIFICATION PENDING; do not call this stable or device-verified. CI-01 is complete for hosted scope only: JVM tests, lint, debug/release assembly, dependency alignment and Android instrumentation APK compilation. Emulator boot and connected instrumentation execution remain excluded by user decision.
+
+
+## QUALITY-01
+IMPLEMENTED / VERIFICATION PENDING: mini-player accessibility, EditorConfig and CI guardrails. TODO: full UI/lifecycle audit, Kotlin-specific static analysis compatibility, targeted regression tests. Next: inspect hosted CI and run local device acceptance.
