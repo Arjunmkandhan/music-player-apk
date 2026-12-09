@@ -61,6 +61,9 @@ class BatchJobRepository(
     fun observeItems(jobId: String): Flow<List<BatchJobItemEntity>> =
         database.batchJobDao().observeJobItems(jobId)
 
+    fun observePlaylistItems(playlistId: Long): Flow<List<BatchJobItemEntity>> =
+        database.batchJobDao().observePlaylistItemsNewestFirst(playlistId)
+
     suspend fun getJob(jobId: String): BatchJobEntity? =
         database.batchJobDao().getJob(jobId)
 
@@ -270,6 +273,8 @@ class BatchJobRepository(
                 }
             } else if (latestJob != null && latestEntryIds == requestedEntryIds &&
                 latestJob.status in setOf(BatchJobStatus.FAILED, BatchJobStatus.COMPLETED_WITH_ERRORS) &&
+                latestJob.formatPreference == formatPreference && latestJob.concurrencyLimit == concurrencyLimit &&
+                latestJob.maxItemAttempts == maxItemAttempts &&
                 entryIds == null
             ) {
                 database.batchJobDao().resetItemsForRetry(
@@ -369,7 +374,6 @@ class BatchJobRepository(
                 .toMutableSet()
             var added = 0
             var reactivated = 0
-            val downloadEntryIds = mutableListOf<Long>()
 
             syncTracks.forEach { track ->
                 val old = previous[track.occurrenceKey]
@@ -424,15 +428,6 @@ class BatchJobRepository(
                 }
             }
 
-            playlistDao.getActiveEntries(playlistId).forEach { entry ->
-                if (!isMediaStillValid(entry.mediaId)) {
-                    if (entry.mediaId != null) {
-                        playlistDao.updateEntry(entry.copy(mediaId = null))
-                    }
-                    downloadEntryIds += entry.entryId
-                }
-            }
-
             playlistDao.updatePlaylist(
                 playlist.copy(
                     canonicalUrl = manifest.identity.canonicalUrl,
@@ -442,54 +437,88 @@ class BatchJobRepository(
                 ),
             )
 
-            val syncJob = if (downloadEntryIds.isEmpty()) {
-                null
-            } else {
-                val jobId = UUID.randomUUID().toString()
-                val newJob = BatchJobEntity(
-                    jobId = jobId,
-                    dynamicPlaylistId = playlistId,
-                    kind = BatchJobKind.SYNC_ADDITIONS,
-                    status = BatchJobStatus.QUEUED,
-                    concurrencyLimit = DEFAULT_CONCURRENCY,
-                    maxItemAttempts = DEFAULT_MAX_ATTEMPTS,
-                    formatPreference = DEFAULT_FORMAT_PREFERENCE,
-                    createdAt = now,
-                    updatedAt = now,
-                    lastError = null,
-                )
-                val items = downloadEntryIds.distinct().map { entryId ->
-                    BatchJobItemEntity(
-                        jobId = jobId,
-                        entryId = entryId,
-                        status = BatchJobItemStatus.PENDING,
-                        attemptCount = 0,
-                        lastErrorCode = null,
-                        lastErrorMessage = null,
-                        nextRetryAt = null,
-                        selectedVideoId = null,
-                        selectedVideoCanonicalUrl = null,
-                        formatPreference = null,
-                        outputMediaId = null,
-                        outputPath = null,
-                    )
-                }
-                check(database.batchJobDao().createJobWithItems(newJob, items)) {
-                    "Sync additions could not be committed to the download queue."
-                }
-                newJob
-            }
-
             DynamicPlaylistSyncCommit(
                 addedOccurrences = added,
                 reactivatedOccurrences = reactivated,
                 archivedOccurrences = removed.size,
-                downloadJob = syncJob,
+                downloadJob = createMissingJob(playlistId)?.first,
                 archivalSkipped = !archivalAllowed,
             )
         }
 
         return@withContext commit
+    }
+
+    /** Queues current missing files without syncing or restarting already playable items. */
+    suspend fun queueMissingDownloads(playlistId: Long, entryId: Long? = null): Int = withContext(Dispatchers.IO) {
+        val (job, count) = database.withTransaction {
+            val playlist = database.dynamicPlaylistDao().getPlaylist(playlistId)
+                ?: throw IllegalArgumentException("Remote playlist no longer exists.")
+            val folder = File(playlist.directoryPath)
+            require(folder.isDirectory && folder.canWrite()) {
+                "The playlist folder is unavailable. Restore it before downloading."
+            }
+            checkNoOtherActiveJob(playlistId)
+            createMissingJob(playlistId, entryId)
+        } ?: return@withContext 0
+        enqueueCommittedJob(job.jobId)
+        count
+    }
+
+    /** Called inside the transaction that checks for competing work. */
+    private suspend fun createMissingJob(playlistId: Long, entryId: Long? = null): Pair<BatchJobEntity, Int>? {
+        val playlists = database.dynamicPlaylistDao()
+        val jobs = database.batchJobDao()
+        val latestItems = jobs.getPlaylistItemsNewestFirst(playlistId).distinctBy { it.entryId }
+            .associateBy { it.entryId }
+        val missing = playlists.getActiveEntries(playlistId).filter { entry ->
+            (entryId == null || entry.entryId == entryId) &&
+                latestItems[entry.entryId]?.status != BatchJobItemStatus.AWAITING_SELECTION &&
+                !isMediaStillValid(entry.mediaId)
+        }.take(MAX_REMOTE_PLAYLIST_TRACKS)
+        if (missing.isEmpty()) return null
+
+        val original = jobs.findLatestJob(playlistId, BatchJobKind.INITIAL_IMPORT)
+        val now = System.currentTimeMillis()
+        val job = BatchJobEntity(
+            jobId = UUID.randomUUID().toString(),
+            dynamicPlaylistId = playlistId,
+            kind = BatchJobKind.SYNC_ADDITIONS,
+            status = BatchJobStatus.QUEUED,
+            concurrencyLimit = original?.concurrencyLimit ?: DEFAULT_CONCURRENCY,
+            maxItemAttempts = original?.maxItemAttempts ?: DEFAULT_MAX_ATTEMPTS,
+            formatPreference = original?.formatPreference ?: DEFAULT_FORMAT_PREFERENCE,
+            createdAt = now,
+            updatedAt = now,
+            lastError = null,
+        )
+        val items = missing.map { entry ->
+            if (entry.mediaId != null) playlists.updateEntry(entry.copy(mediaId = null))
+            val previous = latestItems[entry.entryId]
+            BatchJobItemEntity(
+                jobId = job.jobId,
+                entryId = entry.entryId,
+                status = BatchJobItemStatus.PENDING,
+                attemptCount = 0,
+                lastErrorCode = null,
+                lastErrorMessage = null,
+                nextRetryAt = null,
+                selectedVideoId = previous?.selectedVideoId,
+                selectedVideoCanonicalUrl = previous?.selectedVideoCanonicalUrl,
+                formatPreference = previous?.formatPreference,
+                outputMediaId = null,
+                outputPath = null,
+            )
+        }
+        check(jobs.createJobWithItems(job, items)) { "Missing tracks could not be committed to the download queue." }
+        return job to items.size
+    }
+
+    private suspend fun checkNoOtherActiveJob(playlistId: Long, currentJobId: String? = null) {
+        val active = database.batchJobDao().findActiveJob(playlistId)
+        require(active == null || active.jobId == currentJobId) {
+            "Wait for the current download job to finish before starting another."
+        }
     }
 
     suspend fun enqueueCommittedJob(jobId: String) {
@@ -540,9 +569,13 @@ class BatchJobRepository(
 
     /** Explicitly chooses one of the candidates saved for a Spotify occurrence. */
     suspend fun selectCandidate(jobId: String, entryId: Long, candidateId: String) {
-        database.withTransaction {
+        val needsNewWork = database.withTransaction {
+            val parent = database.batchJobDao().getJob(jobId)
+                ?: throw IllegalArgumentException("Batch job does not exist.")
+            checkNoOtherActiveJob(parent.dynamicPlaylistId, jobId)
             val entry = database.dynamicPlaylistDao().getEntry(entryId)
                 ?: throw IllegalArgumentException("Playlist occurrence does not exist.")
+            require(entry.state == DynamicPlaylistEntryState.ACTIVE) { "This track is archived." }
             val item = database.batchJobDao().getJobItem(jobId, entryId)
                 ?: throw IllegalArgumentException("Batch job does not contain this occurrence.")
             val snapshotJson = entry.matchSnapshotJson
@@ -559,14 +592,13 @@ class BatchJobRepository(
                 selected.video.url,
                 BatchJobItemStatus.QUEUED,
             )
-            database.batchJobDao().updateJobStatus(
-                jobId,
-                BatchJobStatus.QUEUED,
-                System.currentTimeMillis(),
-                null,
-            )
+            val jobWasActive = database.batchJobDao().findActiveJob(parent.dynamicPlaylistId) != null
+            if (!jobWasActive) {
+                database.batchJobDao().updateJobStatus(jobId, BatchJobStatus.QUEUED, System.currentTimeMillis(), null)
+            }
+            !jobWasActive
         }
-        enqueue(jobId, ExistingWorkPolicy.REPLACE)
+        enqueue(jobId, if (needsNewWork) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP)
     }
 
     /** Retries only one failed item; successful siblings and their output files remain untouched. */
@@ -574,6 +606,7 @@ class BatchJobRepository(
         database.withTransaction {
             val parent = database.batchJobDao().getJob(jobId)
                 ?: throw IllegalArgumentException("Batch job does not exist.")
+            checkNoOtherActiveJob(parent.dynamicPlaylistId)
             require(parent.status == BatchJobStatus.COMPLETED_WITH_ERRORS ||
                 parent.status == BatchJobStatus.FAILED
             ) { "Finish or pause the current job before manually retrying an item." }
@@ -605,6 +638,7 @@ class BatchJobRepository(
         val resetCount = database.withTransaction {
             val job = database.batchJobDao().getJob(jobId)
                 ?: throw IllegalArgumentException("Batch job does not exist.")
+            checkNoOtherActiveJob(job.dynamicPlaylistId)
             require(job.status == BatchJobStatus.FAILED ||
                 job.status == BatchJobStatus.COMPLETED_WITH_ERRORS
             ) { "Only a finished job with errors can retry failed items." }
@@ -624,6 +658,7 @@ class BatchJobRepository(
         database.withTransaction {
             val job = database.batchJobDao().getJob(jobId)
                 ?: throw IllegalArgumentException("Batch job does not exist.")
+            checkNoOtherActiveJob(job.dynamicPlaylistId)
             require(job.status == BatchJobStatus.FAILED ||
                 job.status == BatchJobStatus.COMPLETED_WITH_ERRORS
             ) { "Only a failed or completed-with-errors job can be restarted." }
@@ -635,18 +670,24 @@ class BatchJobRepository(
         enqueue(jobId, ExistingWorkPolicy.REPLACE)
     }
 
-    /** Resumes a rate-limited job and clears its item-level cooldowns. */
-    suspend fun resumePausedJob(jobId: String) {
+    /** Allows an immediate wake-up after the provider and item cooldowns have elapsed. */
+    suspend fun resumePausedJob(jobId: String): Unit = withContext(Dispatchers.IO) {
         database.withTransaction {
             val job = database.batchJobDao().getJob(jobId)
                 ?: throw IllegalArgumentException("Batch job does not exist.")
             require(job.status == BatchJobStatus.PAUSED_RATE_LIMITED) {
                 "Only a rate-limited batch job can be resumed."
             }
-            // Do not erase transient retry backoff while resuming a provider cooldown.
+            val now = System.currentTimeMillis()
+            require(BatchProviderExtractionGate.remainingCooldownMillis(context) == 0L &&
+                database.batchJobDao().getJobItems(jobId).none {
+                    it.status == BatchJobItemStatus.RETRY_WAIT && it.lastErrorCode == "RATE_LIMITED" &&
+                        (it.nextRetryAt ?: 0L) > now
+                }
+            ) { "The provider cooldown is still active. Downloads will resume automatically." }
             database.batchJobDao().resumeRateLimitedItems(jobId)
             database.batchJobDao().updateJobStatus(
-                jobId, BatchJobStatus.QUEUED, System.currentTimeMillis(), null,
+                jobId, BatchJobStatus.QUEUED, now, null,
             )
         }
         enqueue(jobId, ExistingWorkPolicy.REPLACE)
@@ -688,7 +729,7 @@ class BatchJobRepository(
                     .setRequiredNetworkType(NetworkType.CONNECTED)
                     .build(),
             )
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, RATE_LIMIT_BACKOFF_SECONDS, TimeUnit.SECONDS)
+            .setBackoffCriteria(BackoffPolicy.LINEAR, WORK_RETRY_SECONDS, TimeUnit.SECONDS)
             .addTag(PlaylistBatchWorker.WORK_TAG)
             .build()
         workManager.enqueueUniqueWork(uniqueWorkName(jobId), policy, request)
@@ -703,7 +744,7 @@ class BatchJobRepository(
         const val DEFAULT_CONCURRENCY = 2
         const val DEFAULT_MAX_ATTEMPTS = 3
         const val DEFAULT_FORMAT_PREFERENCE = "audio_best"
-        private const val RATE_LIMIT_BACKOFF_SECONDS = 30L
+        private const val WORK_RETRY_SECONDS = 10L
     }
 }
 

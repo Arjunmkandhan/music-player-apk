@@ -421,7 +421,8 @@ fun DynamicPlaylistDetailScreen(
     onPlayTracks: (List<MediaItemModel>, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val detail by viewModel.observeJobDetail(playlistId).collectAsState(initial = PlaylistJobDetailState())
+    val detail by remember(viewModel, playlistId) { viewModel.observeJobDetail(playlistId) }
+        .collectAsState(initial = PlaylistJobDetailState())
     val syncingPlaylistIds by viewModel.syncingPlaylistIds.collectAsState()
     val isSyncing = playlistId in syncingPlaylistIds
     val syncPhases by viewModel.syncPhases.collectAsState()
@@ -433,9 +434,23 @@ fun DynamicPlaylistDetailScreen(
     val integrityReport = integrityReports[playlistId]
     var showPurgeConfirmation by remember(playlistId) { mutableStateOf(false) }
     LaunchedEffect(playlistId, detail.entries.size) { viewModel.refreshMaintenance(playlistId) }
-    val latestJob = detail.jobs.maxByOrNull { it.createdAt }
-    val items by (latestJob?.let { viewModel.observeItems(it.jobId) }
-        ?: kotlinx.coroutines.flow.flowOf(emptyList<BatchJobItemEntity>())).collectAsState(initial = emptyList())
+    val activeJob = detail.jobs.firstOrNull { it.status in activeDownloadStatuses }
+    val currentJob = activeJob ?: detail.jobs.maxByOrNull { it.createdAt }
+    val items = remember(detail.itemsNewestFirst, currentJob?.jobId) {
+        detail.itemsNewestFirst.filter { it.jobId == currentJob?.jobId }
+    }
+    val itemsByEntry = remember(detail.itemsNewestFirst) {
+        detail.itemsNewestFirst.distinctBy { it.entryId }.associateBy { it.entryId }
+    }
+    val jobsById = remember(detail.jobs) { detail.jobs.associateBy { it.jobId } }
+    val message by viewModel.message.collectAsState()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(message) {
+        message?.let {
+            snackbar.showSnackbar(it)
+            viewModel.clearMessage()
+        }
+    }
     var selectedSort by remember(playlistId) { mutableStateOf(DynamicPlaylistSort.PLAYLIST) }
     val displayedEntries = remember(detail.entries, playlist?.orderedEnabled, selectedSort) {
         sortDynamicPlaylistEntries(detail.entries, playlist?.orderedEnabled ?: true, selectedSort)
@@ -453,6 +468,7 @@ fun DynamicPlaylistDetailScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = { Text(playlist?.displayName ?: "Playlist details", maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -487,7 +503,7 @@ fun DynamicPlaylistDetailScreen(
                     )
                     Button(
                         onClick = { viewModel.syncPlaylist(playlistId) },
-                        enabled = playlist.dynamicSyncEnabled && !isSyncing,
+                        enabled = playlist.dynamicSyncEnabled && !isSyncing && activeJob == null,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         if (isSyncing) {
@@ -518,21 +534,33 @@ fun DynamicPlaylistDetailScreen(
                             Text("Play downloaded tracks")
                         }
                     }
-                    if (latestJob != null) {
-                        JobSummary(latestJob, items)
-                        JobActions(latestJob, viewModel)
+                    if (detail.entries.isNotEmpty()) {
+                        OutlinedButton(
+                            onClick = { viewModel.downloadMissingTracks(playlistId) },
+                            enabled = activeJob == null && !isSyncing,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Download missing tracks") }
+                    }
+                    if (currentJob != null) {
+                        JobSummary(currentJob, items)
+                        JobActions(currentJob, items, viewModel, isSyncing)
                     }
                 }
                 items(displayedEntries, key = { it.entryId }) { entry ->
-                    val jobItem = items.firstOrNull { it.entryId == entry.entryId }
+                    val jobItem = itemsByEntry[entry.entryId]
+                    val itemJob = jobItem?.jobId?.let(jobsById::get)
                     val customReorderEnabled = !playlist.orderedEnabled && selectedSort == DynamicPlaylistSort.PLAYLIST
                     val index = displayedEntries.indexOfFirst { it.entryId == entry.entryId }
                     BatchEntryRow(
                         entry = entry,
                         jobItem = jobItem,
                         viewModel = viewModel,
-                        jobId = latestJob?.jobId,
-                        canRetry = latestJob?.status in setOf(BatchJobStatus.COMPLETED_WITH_ERRORS, BatchJobStatus.FAILED),
+                        canRetry = activeJob == null && !isSyncing &&
+                            itemJob?.status in setOf(BatchJobStatus.COMPLETED_WITH_ERRORS, BatchJobStatus.FAILED),
+                        canChooseMatch = !isSyncing && (activeJob == null || activeJob.jobId == itemJob?.jobId),
+                        canDownload = activeJob == null && !isSyncing && entry.mediaId == null &&
+                            (jobItem == null || jobItem.status in restartableMissingStatuses),
+                        onDownload = { viewModel.downloadMissingTracks(playlistId, entry.entryId) },
                         onPlay = { playFrom(entry.entryId) },
                         canMoveUp = customReorderEnabled && index > 0,
                         canMoveDown = customReorderEnabled && index < displayedEntries.lastIndex,
@@ -728,7 +756,12 @@ private fun JobSummary(job: BatchJobEntity, items: List<BatchJobItemEntity>) {
 }
 
 @Composable
-private fun JobActions(job: BatchJobEntity, viewModel: DynamicPlaylistViewModel) {
+private fun JobActions(
+    job: BatchJobEntity,
+    items: List<BatchJobItemEntity>,
+    viewModel: DynamicPlaylistViewModel,
+    isSyncing: Boolean,
+) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (job.status == BatchJobStatus.PAUSED_RATE_LIMITED) {
             Button(onClick = { viewModel.resumePausedJob(job.jobId) }) { Text("Resume job") }
@@ -736,8 +769,14 @@ private fun JobActions(job: BatchJobEntity, viewModel: DynamicPlaylistViewModel)
         if (job.status in setOf(BatchJobStatus.QUEUED, BatchJobStatus.RUNNING, BatchJobStatus.PAUSED_RATE_LIMITED)) {
             OutlinedButton(onClick = { viewModel.cancelJob(job.jobId) }) { Text("Cancel job") }
         }
-        if (job.status in setOf(BatchJobStatus.FAILED, BatchJobStatus.COMPLETED_WITH_ERRORS)) {
-            Button(onClick = { viewModel.restartJob(job.jobId) }) { Text("Retry remaining") }
+        if (job.status == BatchJobStatus.FAILED && job.lastError != null) {
+            Button(onClick = { viewModel.restartJob(job.jobId) }, enabled = !isSyncing) { Text("Retry remaining") }
+        } else if (job.status in setOf(BatchJobStatus.FAILED, BatchJobStatus.COMPLETED_WITH_ERRORS) &&
+            items.any { it.status == BatchJobItemStatus.FAILED }
+        ) {
+            Button(onClick = { viewModel.retryFailedItems(job.jobId) }, enabled = !isSyncing) {
+                Text("Retry failed tracks")
+            }
         }
     }
 }
@@ -747,8 +786,10 @@ private fun BatchEntryRow(
     entry: DynamicPlaylistEntryEntity,
     jobItem: BatchJobItemEntity?,
     viewModel: DynamicPlaylistViewModel,
-    jobId: String?,
     canRetry: Boolean,
+    canChooseMatch: Boolean,
+    canDownload: Boolean,
+    onDownload: () -> Unit,
     onPlay: () -> Unit,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
@@ -780,7 +821,11 @@ private fun BatchEntryRow(
                 }
             }
             Text(
-                jobItem?.let { "${it.status.displayName()} • attempt ${it.attemptCount}" } ?: "Not included in latest job",
+                when {
+                    jobItem == null -> if (entry.mediaId == null) "Ready to download" else "Downloaded"
+                    jobItem.status == BatchJobItemStatus.SUCCEEDED && entry.mediaId == null -> "Downloaded file missing"
+                    else -> "${jobItem.status.displayName()} • attempt ${jobItem.attemptCount}"
+                },
                 style = MaterialTheme.typography.labelMedium,
                 color = when (jobItem?.status) {
                     BatchJobItemStatus.FAILED -> MaterialTheme.colorScheme.error
@@ -789,14 +834,18 @@ private fun BatchEntryRow(
                 },
             )
             jobItem?.lastErrorMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-            if (jobItem?.status == BatchJobItemStatus.FAILED && jobId != null && canRetry) {
-                OutlinedButton(onClick = { viewModel.retryItem(jobId, entry.entryId) }) { Text("Retry this track") }
+            if (canDownload) {
+                OutlinedButton(onClick = onDownload) { Text("Download track") }
             }
-            if (jobItem?.status == BatchJobItemStatus.AWAITING_SELECTION && jobId != null) {
+            if (jobItem?.status == BatchJobItemStatus.FAILED && canRetry) {
+                OutlinedButton(onClick = { viewModel.retryItem(jobItem.jobId, entry.entryId) }) { Text("Retry this track") }
+            }
+            if (jobItem?.status == BatchJobItemStatus.AWAITING_SELECTION) {
                 val snapshot = viewModel.decodeCandidates(entry)
                 snapshot?.candidates?.forEach { candidate ->
                     OutlinedButton(
-                        onClick = { viewModel.selectCandidate(jobId, entry.entryId, candidate.candidateId) },
+                        onClick = { viewModel.selectCandidate(jobItem.jobId, entry.entryId, candidate.candidateId) },
+                        enabled = canChooseMatch,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
@@ -810,6 +859,14 @@ private fun BatchEntryRow(
         }
     }
 }
+
+internal val activeDownloadStatuses = setOf(
+    BatchJobStatus.QUEUED, BatchJobStatus.RUNNING, BatchJobStatus.PAUSED_RATE_LIMITED,
+)
+
+private val restartableMissingStatuses = setOf(
+    BatchJobItemStatus.CANCELLED, BatchJobItemStatus.SKIPPED, BatchJobItemStatus.SUCCEEDED,
+)
 
 private fun providerLabel(provider: SourceProvider): String = when (provider) {
     SourceProvider.SPOTIFY -> "Spotify"

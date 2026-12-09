@@ -19,3 +19,9 @@ Earlier chronological entries are unchanged in Git at ea0da78dd9c2c1ebe9869b21f0
 - Reviewed the current Markdown, source paths, tests and Android CI triggers. The base context-map check passed and existing hosted run #526 succeeded for `18cf172`.
 - Verified the matching Temurin JDK 21, Gradle 9.5.0 and Android SDK 36 toolchain with `gradle :app:tasks --all`. The workspace proxy settings resolved Gradle's dependency access. The smoke check listed tasks without running an Android build.
 - Live provider failure still needs reproduction. Implementation is pending the user's instruction to continue.
+
+## 2026-12-09 IST | Codex GPT-6 | Remote playlists and Browse phase 1
+
+- Branch `work/remote-playlists-and-browse`, Phase 1 commit. Updated provider import, batch transfer and recovery, playlist download actions, and their tests.
+- Passed `python3 scripts/context_map.py --check`, `git diff --cached --check`, and Gradle `:app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug` with 127 JVM tests and zero failures. A concurrent lint attempt hit a Kotlin analysis error. The final bounded-worker run passed.
+- Public probes returned 16 YouTube tracks, available YouTube video/audio streams, and a partial 50-track Spotify embed. Device instrumentation, real download and playback, and time to the first playable track are pending. Hosted CI is deferred until phase 5.

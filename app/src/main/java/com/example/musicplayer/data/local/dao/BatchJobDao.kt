@@ -75,6 +75,18 @@ interface BatchJobDao {
     @Query("SELECT * FROM batch_job_items WHERE job_id = :jobId ORDER BY item_id ASC")
     fun observeJobItems(jobId: String): Flow<List<BatchJobItemEntity>>
 
+    @Query(
+        "SELECT items.* FROM batch_job_items items JOIN batch_jobs jobs ON items.job_id = jobs.job_id " +
+            "WHERE jobs.dynamic_playlist_id = :playlistId ORDER BY jobs.created_at DESC, items.item_id DESC",
+    )
+    suspend fun getPlaylistItemsNewestFirst(playlistId: Long): List<BatchJobItemEntity>
+
+    @Query(
+        "SELECT items.* FROM batch_job_items items JOIN batch_jobs jobs ON items.job_id = jobs.job_id " +
+            "WHERE jobs.dynamic_playlist_id = :playlistId ORDER BY jobs.created_at DESC, items.item_id DESC",
+    )
+    fun observePlaylistItemsNewestFirst(playlistId: Long): Flow<List<BatchJobItemEntity>>
+
     @Query("SELECT * FROM batch_job_items WHERE job_id = :jobId AND entry_id = :entryId LIMIT 1")
     suspend fun getJobItem(jobId: String, entryId: Long): BatchJobItemEntity?
 

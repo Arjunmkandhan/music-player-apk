@@ -162,12 +162,6 @@ interface DynamicPlaylistDao {
     }
 
     @Query(
-        "UPDATE dynamic_playlists SET last_successful_sync_at = :syncedAt, updated_at = :syncedAt " +
-            "WHERE playlist_id = :playlistId",
-    )
-    suspend fun updateLastSuccessfulSync(playlistId: Long, syncedAt: Long)
-
-    @Query(
         "UPDATE dynamic_playlists SET ordered_enabled = :orderedEnabled, " +
             "dynamic_sync_enabled = :dynamicSyncEnabled, updated_at = :updatedAt " +
             "WHERE playlist_id = :playlistId",

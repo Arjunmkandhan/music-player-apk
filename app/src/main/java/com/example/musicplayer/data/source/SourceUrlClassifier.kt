@@ -77,6 +77,14 @@ sealed interface SourceUrlClassification {
     }
 }
 
+/** The Import Playlist screen explicitly asks for the playlist part of a watch link. */
+internal fun SourceUrlClassification.playlistForImport(): SourceUrlClassification.Playlist? = when (this) {
+    is SourceUrlClassification.Playlist -> this
+    is SourceUrlClassification.TrackWithPlaylistContext ->
+        SourceUrlClassification.Playlist(provider, playlistId, playlistUrl)
+    else -> null
+}
+
 enum class UnsupportedReason {
     UNSUPPORTED_RESOURCE_TYPE,
     SHORT_LINK_REQUIRES_RESOLUTION,

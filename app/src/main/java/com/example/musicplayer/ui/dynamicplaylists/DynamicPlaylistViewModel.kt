@@ -25,6 +25,7 @@ import com.example.musicplayer.data.source.PlaylistSourceParser
 import com.example.musicplayer.data.source.SourceProvider
 import com.example.musicplayer.data.source.SourceUrlClassification
 import com.example.musicplayer.data.source.SourceUrlClassifier
+import com.example.musicplayer.data.source.playlistForImport
 import com.example.musicplayer.data.youtube.YouTubeMatchSnapshotCodec
 import com.example.musicplayer.download.BatchJobRepository
 import com.example.musicplayer.download.DynamicPlaylistArchiveRepository
@@ -68,6 +69,7 @@ data class PlaylistJobDetailState(
     val playlist: DynamicPlaylistEntity? = null,
     val jobs: List<BatchJobEntity> = emptyList(),
     val entries: List<DynamicPlaylistEntryEntity> = emptyList(),
+    val itemsNewestFirst: List<BatchJobItemEntity> = emptyList(),
 )
 
 class DynamicPlaylistViewModel(
@@ -124,11 +126,10 @@ class DynamicPlaylistViewModel(
                 val classification = withContext(Dispatchers.IO) {
                     SourceUrlClassifier.classifyShareLink(input, OkHttpShareLinkRedirectResolver())
                 }
-                val source = classification as? SourceUrlClassification.Playlist
+                val source = classification.playlistForImport()
                 if (source == null) {
                     val detail = when (classification) {
                         is SourceUrlClassification.Track -> "This is a track link, not a playlist. Use Add song from link for individual tracks."
-                        is SourceUrlClassification.TrackWithPlaylistContext -> "This link includes a selected video. Paste the playlist URL without the video selection."
                         is SourceUrlClassification.SystemList -> "YouTube Mix and radio lists cannot be imported as stable playlists."
                         is SourceUrlClassification.Malformed -> "The playlist URL is invalid."
                         is SourceUrlClassification.UnknownSource -> "Unsupported link host: ${classification.host ?: "unknown"}."
@@ -248,8 +249,8 @@ class DynamicPlaylistViewModel(
                 jobs = allJobs.filter { it.dynamicPlaylistId == playlistId },
             )
         }.let { base ->
-            combine(base, observeEntries(playlistId)) { state, entries ->
-                state.copy(entries = entries)
+            combine(base, observeEntries(playlistId), jobsRepository.observePlaylistItems(playlistId)) { state, entries, items ->
+                state.copy(entries = entries, itemsNewestFirst = items)
             }
         }
 
@@ -359,6 +360,19 @@ class DynamicPlaylistViewModel(
             runCatching { jobsRepository.retryItem(jobId, entryId) }
                 .onSuccess { _message.value = "Retry queued." }
                 .onFailure { _message.value = it.message ?: "Could not retry this track." }
+        }
+    }
+
+    fun downloadMissingTracks(playlistId: Long, entryId: Long? = null) {
+        viewModelScope.launch {
+            try {
+                val count = jobsRepository.queueMissingDownloads(playlistId, entryId)
+                _message.value = if (count == 0) "No missing tracks are ready to download." else "Queued $count track(s)."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _message.value = error.message ?: "Could not queue the downloads."
+            }
         }
     }
 

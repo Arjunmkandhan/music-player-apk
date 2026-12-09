@@ -14,12 +14,12 @@ Never infer current CI success from a prior SHA. Historical task boards: docs/HI
 
 ## Remote playlist and Browse plan
 
-Branch `work/remote-playlists-and-browse`, based on `main` at `18cf1727ae408f6bdfa041bedfd7b3f03352f2a8`. Start phase 1 when the user says to continue. Each phase ends at a working, independently reviewable commit on this branch.
+Branch `work/remote-playlists-and-browse`, based on `main` at `18cf1727ae408f6bdfa041bedfd7b3f03352f2a8`. Each phase ends at an independently reviewable commit on this branch.
 
 | Phase | Deliverable | Status |
 |---|---|---|
-| 1 | Reliable remote playlist downloads | Ready to start |
-| 2 | Track-first remote playlist detail | Pending phase 1 |
+| 1 | Reliable remote playlist downloads | Implemented; device verification pending |
+| 2 | Track-first remote playlist detail | Planned |
 | 3 | Browse accessible storage | Pending phase 2 |
 | 4 | File and folder management | Pending phase 3 |
 | 5 | Video playback and Play as audio | Pending phase 4 |
@@ -39,6 +39,8 @@ Branch `work/remote-playlists-and-browse`, based on `main` at `18cf1727ae408f6bd
 - Fix evidenced failures where they originate. Verify bounded retries, `Retry-After`, fresh stream resolution when a URL has expired, cancellation and process restart. Distinguish network/cooldown, unavailable track or format, pending match, and missing or unwritable storage. Preserve staged publication, successful files, duplicate occurrences, existing single-item downloads and the 100-occurrence limit. Check that a successful transfer from a partial manifest does not advance the full-sync timestamp or archive absent tracks.
 - Fix download and retry actions in the existing UI, including failed tracks and pending matches from earlier jobs. Make queueing missing tracks valid across jobs. Guard against double-enqueue and concurrent sync. Retain manual matching for ambiguous results and preserve the format chosen for the operation where it remains available.
 - Verify public import, matching, interrupted transfer, rate limit, explicit retry, restart and playable output. Compare provider calls, retries and time to the first playable track for the same input. A retry must leave existing successful outputs usable and avoid duplicate files or partial media in the library.
+
+**Phase 1 results.** The fixture for a rejected media URL uses two resolutions and transfers the complete file after the second. A repeated signed URL does not trigger a second transfer. Fixtures also cover `Retry-After`, incomplete or cancelled transfers, compatible formats, and YouTube pagination. Local verification passed with 127 JVM tests, Android lint, and debug and instrumentation APK builds. Live public probes returned a complete 16-track YouTube playlist and stream options for a public video. Spotify's sample embed supplied 50 tracks with an unknown total, so the app treats it as a partial import. End-to-end download and playback timing remains a device check.
 
 ### Phase 2 — Track-first remote playlist detail
 

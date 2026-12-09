@@ -12,6 +12,9 @@ import org.schabi.newpipe.extractor.downloader.Request as NewPipeRequest
 import org.schabi.newpipe.extractor.downloader.Response as NewPipeResponse
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 
+internal class YouTubeRateLimitException(url: String, val retryAfter: String?) :
+    ReCaptchaException("YouTube rate limited the request (HTTP 429).", url)
+
 /**
  * OkHttp 4.12.0 implementation of NewPipeExtractor's [Downloader].
  *
@@ -50,7 +53,7 @@ class OkHttpDownloader private constructor(
 
         client.newCall(builder.build()).execute().use { response ->
             if (response.code == HTTP_TOO_MANY_REQUESTS) {
-                throw ReCaptchaException("reCaptcha Challenge requested", url)
+                throw YouTubeRateLimitException(url, response.header("Retry-After"))
             }
             val bodyString = response.body?.string().orEmpty()
             val latestUrl = response.request.url.toString()

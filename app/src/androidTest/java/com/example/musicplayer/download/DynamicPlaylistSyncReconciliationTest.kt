@@ -7,6 +7,11 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.musicplayer.data.local.AppDatabase
+import com.example.musicplayer.data.local.entity.BatchJobEntity
+import com.example.musicplayer.data.local.entity.BatchJobItemEntity
+import com.example.musicplayer.data.local.entity.BatchJobItemStatus
+import com.example.musicplayer.data.local.entity.BatchJobKind
+import com.example.musicplayer.data.local.entity.BatchJobStatus
 import com.example.musicplayer.data.local.entity.DynamicPlaylistEntity
 import com.example.musicplayer.data.local.entity.DynamicPlaylistEntryEntity
 import com.example.musicplayer.data.local.entity.DynamicPlaylistEntryState
@@ -197,6 +202,33 @@ class DynamicPlaylistSyncReconciliationTest {
             "Existing",
         )
         val omittedId = insertEntry(playlistId, "youtube:PL-provider-incomplete:track:omitted", 1, 1, "Omitted")
+        val previousJob = BatchJobEntity(
+            jobId = "original-import",
+            dynamicPlaylistId = playlistId,
+            kind = BatchJobKind.INITIAL_IMPORT,
+            status = BatchJobStatus.COMPLETED_WITH_ERRORS,
+            concurrencyLimit = 1,
+            maxItemAttempts = 2,
+            formatPreference = "mp4",
+            createdAt = now,
+            updatedAt = now,
+            lastError = null,
+        )
+        val waiting = BatchJobItemEntity(
+            jobId = previousJob.jobId,
+            entryId = omittedId,
+            status = BatchJobItemStatus.AWAITING_SELECTION,
+            attemptCount = 0,
+            lastErrorCode = "MATCH_REVIEW_REQUIRED",
+            lastErrorMessage = "Choose a match.",
+            nextRetryAt = null,
+            selectedVideoId = null,
+            selectedVideoCanonicalUrl = null,
+            formatPreference = null,
+            outputMediaId = null,
+            outputPath = null,
+        )
+        assertTrue(database.batchJobDao().createJobWithItems(previousJob, listOf(waiting)))
         val phases = mutableListOf<DynamicPlaylistSyncPhase>()
         val incompleteParser = object : PlaylistSourceParser {
             override val provider = SourceProvider.YOUTUBE
@@ -231,9 +263,15 @@ class DynamicPlaylistSyncReconciliationTest {
         assertEquals(DynamicPlaylistEntryState.ACTIVE, entries.single { it.entryId == omittedId }.state)
         assertEquals("Must not replace", entries.single { it.occurrenceKey.endsWith("existing") }.title)
         assertNull(database.dynamicPlaylistDao().getPlaylist(playlistId)?.lastSuccessfulSyncAt)
-        assertEquals(1, database.batchJobDao().countJobs())
+        assertEquals(2, database.batchJobDao().countJobs())
         val syncJob = (result as DynamicPlaylistSyncResult.Success).commit.downloadJob!!
-        assertEquals(2, database.batchJobDao().getJobItems(syncJob.jobId).size)
+        assertEquals("mp4", syncJob.formatPreference)
+        assertEquals(1, syncJob.concurrencyLimit)
+        assertEquals(2, syncJob.maxItemAttempts)
+        val syncItem = database.batchJobDao().getJobItems(syncJob.jobId).single()
+        assertEquals(entries.single { it.occurrenceKey.endsWith("existing") }.entryId, syncItem.entryId)
+        val visibleItems = database.batchJobDao().getPlaylistItemsNewestFirst(playlistId).distinctBy { it.entryId }
+        assertEquals(BatchJobItemStatus.AWAITING_SELECTION, visibleItems.single { it.entryId == omittedId }.status)
     }
 
     private suspend fun insertEntry(

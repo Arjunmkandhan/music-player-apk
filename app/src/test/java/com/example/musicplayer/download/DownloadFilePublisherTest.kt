@@ -108,6 +108,10 @@ class DownloadFilePublisherTest {
             )
 
             assertEquals(first.canonicalFile, retry.canonicalFile)
+            assertEquals(
+                first,
+                DownloadFilePublisher.findPublishedBatchFile(directory, "Same Title", "m4a", "spotify:track:source-a"),
+            )
             assertEquals(listOf<Byte>(1, 2, 3), first.readBytes().toList())
             assertNotEquals(first.name, otherSource.name)
             assertTrue(retryTemp.exists())

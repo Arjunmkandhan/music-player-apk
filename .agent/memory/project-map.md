@@ -15,6 +15,7 @@
 - Link import: P/ui/linkimport/ -> P/data/source/{SourceUrlClassifier,PlaylistSourceParser,NewPipePlaylistParser,SpotifyEmbedPlaylistParser,SpotifyTrackMetadataRepository}.kt; T/data/source.
 - Remote playlists: P/ui/dynamicplaylists/ -> P/download/{BatchJobRepository,PlaylistBatchWorker,DynamicPlaylistSyncRepository,DynamicPlaylistArchiveRepository,DynamicPlaylistIntegrityRepository}.kt -> P/data/local/dao/{BatchJobDao,DynamicPlaylistDao}.kt; I/download.
 - Publishing: P/download/{DownloadFilePublisher,BatchMediaRegistrationRepository}.kt; T/download; I/download.
+- Batch stream selection and transfer: P/download/{BatchDownloadPolicy,BatchMediaTransfer}.kt; T/download/BatchDownloadPolicyTest.kt.
 - Matching: P/data/youtube/YouTubeTrackMatcher.kt; T/data/youtube.
 - Settings: P/ui/settings/{AppSettingsRepository,SettingsScreen}.kt; about P/ui/about/AboutScreen.kt.
 - Exact files/symbols: python scripts/context_map.py [query] or --file <filename>; see .agent/skills/task-map/SKILL.md.

@@ -69,12 +69,18 @@ class NewPipePlaylistParser<Cursor>(
                     incompleteReason = ManifestIncompleteReason.PAGINATION_LOOP
                     break
                 }
-                if (pageCount >= maxPages) {
+                if (pageCount >= maxPages || collected.count { it.isImportable() } >= MAX_REMOTE_PLAYLIST_TRACKS) {
                     incompleteReason = ManifestIncompleteReason.PAGINATION_LIMIT_REACHED
                     break
                 }
 
-                val page = pageSource.fetchNextPage(source.canonicalUrl, cursor)
+                val page = try {
+                    pageSource.fetchNextPage(source.canonicalUrl, cursor)
+                } catch (error: IOException) {
+                    if (collected.none { it.isImportable() }) throw error
+                    incompleteReason = ManifestIncompleteReason.PAGE_EXTRACTION_ERROR
+                    break
+                }
                 pageCount += 1
                 collect(page)
                 cursor = page.nextCursor
@@ -88,16 +94,16 @@ class NewPipePlaylistParser<Cursor>(
                 return failure(PlaylistSourceErrorType.EMPTY_PLAYLIST, "The playlist contains no tracks.")
             }
 
-            val validTracks = collected.filter {
-                it.title.isNotBlank() &&
-                    (!it.providerTrackId.isNullOrBlank() || !it.canonicalTrackUrl.isNullOrBlank())
-            }
+            val validTracks = collected.filter { it.isImportable() }
             if (validTracks.size != collected.size && incompleteReason == null) {
                 incompleteReason = ManifestIncompleteReason.INVALID_TRACK_ENTRY
             }
+            if (validTracks.size > MAX_REMOTE_PLAYLIST_TRACKS && incompleteReason == null) {
+                incompleteReason = ManifestIncompleteReason.PAGINATION_LIMIT_REACHED
+            }
 
             val duplicateOrdinals = mutableMapOf<String, Int>()
-            val tracks = validTracks.mapIndexed { index, item ->
+            val tracks = validTracks.take(MAX_REMOTE_PLAYLIST_TRACKS).mapIndexed { index, item ->
                 val stableTrackIdentity = item.providerTrackId?.takeIf(String::isNotBlank)
                     ?: item.canonicalTrackUrl.orEmpty()
                 val duplicateOrdinal = duplicateOrdinals.getOrDefault(stableTrackIdentity, 0)
@@ -144,6 +150,9 @@ class NewPipePlaylistParser<Cursor>(
 
     private fun failure(type: PlaylistSourceErrorType, message: String) =
         PlaylistParseResult.Failure(PlaylistSourceError(type, message))
+
+    private fun SourceTrackMetadata.isImportable(): Boolean =
+        title.isNotBlank() && (!providerTrackId.isNullOrBlank() || !canonicalTrackUrl.isNullOrBlank())
 
     companion object {
         private const val DEFAULT_MAX_PAGES = 500

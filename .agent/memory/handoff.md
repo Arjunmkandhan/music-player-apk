@@ -1,6 +1,6 @@
 # Handoff
 - Goal: improve remote playlist downloads and detail, then add storage browsing, file management and video playback.
-- Completed: five-phase plan and source findings in TASKS.md on `work/remote-playlists-and-browse`. Planning ownership released in SHARED.md.
-- Verification: base `18cf172` passed the context mapper and hosted Android CI #526. `gradle :app:tasks --all` passed with Temurin 21, Gradle 9.5.0, SDK 36 and the workspace's HTTP proxy. Live provider and device checks remain open.
-- Constraints: push phase commits on the work branch. Manually dispatch the final hosted run after phase 5. Preserve Room, scanner, single-download and unrelated playback behavior.
-- Next: when the user says to continue, claim phase 1. Reproduce one public Spotify and one YouTube playlist failure, identify the failing stage, and verify a focused download fix.
+- Completed: Phase 1 on `work/remote-playlists-and-browse`. Batch transfers refresh rejected URLs once, respect cooldowns, and recover missing tracks. Playlist actions resolve the latest job item for each occurrence across jobs.
+- Verification: 127 JVM tests, lint, debug and instrumentation APK builds passed. Public YouTube playlist and stream extraction worked. Spotify embed supplied a partial manifest. Android device playback, lifecycle recovery and throughput acceptance remain open.
+- Constraints: keep the app working after each phase. Dispatch the full hosted run after phase 5. Preserve Room schema, scanner, single-download and unrelated playback behavior.
+- Next: Phase 2 uses TASKS.md to move playlist actions into the top-left menu and make the track list, sorting and reorder the primary interaction.
