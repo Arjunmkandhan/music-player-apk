@@ -56,6 +56,9 @@ jobs:
           gradle-version: "9.5.0"
           validate-wrappers: false
 
+      - name: Check agent context budget
+        run: python3 scripts/context_map.py --check
+
       - name: Check patch whitespace
         shell: bash
         run: git diff --check HEAD^ HEAD
