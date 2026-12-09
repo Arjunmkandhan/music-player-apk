@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.dynamicplaylists
 
+// Context: Checks remote occurrence ordering policy.
+
 import com.example.musicplayer.data.local.entity.DynamicPlaylistEntryEntity
 import com.example.musicplayer.data.local.entity.DynamicPlaylistEntryState
 import com.example.musicplayer.data.local.entity.MediaItemModel

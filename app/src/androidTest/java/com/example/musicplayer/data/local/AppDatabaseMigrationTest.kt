@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.local
 
+// Context: Verifies Room migrations and data preservation.
+
 import androidx.room.Room
 import android.database.sqlite.SQLiteConstraintException
 import androidx.room.testing.MigrationTestHelper

@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.songs
 
+// Context: Checks audio-only song projection.
+
 import com.example.musicplayer.data.local.entity.MediaItemModel
 import com.example.musicplayer.data.local.entity.MediaType
 import org.junit.Assert.assertEquals

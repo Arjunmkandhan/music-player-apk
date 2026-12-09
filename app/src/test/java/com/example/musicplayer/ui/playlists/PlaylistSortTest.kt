@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.playlists
 
+// Context: Checks ordinary playlist sort behavior.
+
 import com.example.musicplayer.data.local.entity.MediaItemModel
 import com.example.musicplayer.data.local.entity.MediaType
 import org.junit.Assert.assertEquals

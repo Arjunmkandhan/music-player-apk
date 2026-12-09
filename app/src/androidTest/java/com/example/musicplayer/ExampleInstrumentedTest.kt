@@ -1,5 +1,7 @@
 package com.example.musicplayer
 
+// Context: Device smoke test for the application package.
+
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
 
