@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.components
 
+// Context: Checks fast-scroller index and bounds handling.
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

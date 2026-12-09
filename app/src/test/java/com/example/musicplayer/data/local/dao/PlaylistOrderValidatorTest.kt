@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.local.dao
 
+// Context: Checks complete unique permutation validation.
+
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

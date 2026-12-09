@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.source
 
+// Context: Extracts public YouTube playlist occurrences into the shared manifest.
+
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers

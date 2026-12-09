@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.local.entity
 
+// Context: Persisted remote playlist metadata and settings.
+
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index

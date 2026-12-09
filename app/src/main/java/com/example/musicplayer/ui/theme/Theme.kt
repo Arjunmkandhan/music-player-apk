@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.theme
 
+// Context: Material 3 theme selection and composition.
+
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme

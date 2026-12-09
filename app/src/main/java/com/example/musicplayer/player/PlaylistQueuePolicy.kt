@@ -1,5 +1,7 @@
 package com.example.musicplayer.player
 
+// Context: Queue reconciliation policy for changed playlist ordering.
+
 /**
  * Selects a stable successor when a playlist-owned queue is edited.
  * Media3's next/previous indices are consulted first so shuffle traversal is respected;

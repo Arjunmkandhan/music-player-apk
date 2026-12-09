@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.youtube
 
+// Context: Ranks YouTube candidates against imported track metadata.
+
 import com.google.gson.Gson
 import java.text.Normalizer
 import java.util.Locale

@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.youtube
 
+// Context: Video playback surface for selected YouTube media.
+
 import android.net.Uri
 import android.view.ViewGroup
 import android.widget.FrameLayout

@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.source
 
+// Context: Fetches public Spotify track metadata for link import.
+
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.TimeUnit

@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.source
 
+// Context: Shared public playlist manifest and parser contracts.
+
 /**
  * One normalized occurrence in a remote playlist.
  *

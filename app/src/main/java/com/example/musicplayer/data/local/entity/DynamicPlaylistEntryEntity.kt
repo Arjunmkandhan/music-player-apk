@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.local.entity
 
+// Context: Persisted source occurrence and local media association.
+
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey

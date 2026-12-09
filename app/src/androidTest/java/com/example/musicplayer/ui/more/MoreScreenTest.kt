@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.more
 
+// Context: Compose coverage of secondary navigation actions.
+
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick

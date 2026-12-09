@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.linkimport
 
+// Context: Owns link classification, metadata preview and import state.
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope

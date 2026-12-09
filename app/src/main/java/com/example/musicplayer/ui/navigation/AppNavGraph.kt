@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.navigation
 
+// Context: Navigation routes and shared player surface wiring.
+
 import com.example.musicplayer.ui.about.AboutScreen
 import com.example.musicplayer.ui.settings.AppSettingsRepository
 import com.example.musicplayer.ui.settings.SettingsScreen

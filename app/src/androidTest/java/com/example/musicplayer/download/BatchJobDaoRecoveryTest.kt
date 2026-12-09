@@ -1,5 +1,7 @@
 package com.example.musicplayer.download
 
+// Context: Verifies persisted batch recovery across interrupted work.
+
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider

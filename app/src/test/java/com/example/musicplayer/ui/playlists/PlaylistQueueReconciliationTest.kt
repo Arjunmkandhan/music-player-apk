@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.playlists
 
+// Context: Checks playback queue reconciliation after playlist changes.
+
 import com.example.musicplayer.player.choosePlaylistQueueTargetId
 
 import org.junit.Assert.assertEquals

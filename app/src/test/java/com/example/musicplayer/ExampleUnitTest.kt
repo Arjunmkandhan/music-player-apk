@@ -1,5 +1,7 @@
 package com.example.musicplayer
 
+// Context: Template JVM smoke test; feature regression tests live in subsystem packages.
+
 import org.junit.Test
 
 import org.junit.Assert.*

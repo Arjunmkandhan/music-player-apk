@@ -1,5 +1,7 @@
 package com.example.musicplayer.player
 
+// Context: Connects UI state and queue commands to Media3.
+
 import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle

@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.components
 
+// Context: Storage permission state and recovery entry points.
+
 import android.Manifest
 import android.content.Context
 import android.content.Intent

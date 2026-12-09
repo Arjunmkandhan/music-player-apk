@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.local
 
+// Context: Converts persisted Room values to and from domain types.
+
 import androidx.room.TypeConverter
 import com.example.musicplayer.data.local.entity.BatchJobItemStatus
 import com.example.musicplayer.data.local.entity.BatchJobKind

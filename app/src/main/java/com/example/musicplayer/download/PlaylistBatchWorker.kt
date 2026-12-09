@@ -1,5 +1,7 @@
 package com.example.musicplayer.download
 
+// Context: WorkManager execution for durable batch transfers and recovery.
+
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context

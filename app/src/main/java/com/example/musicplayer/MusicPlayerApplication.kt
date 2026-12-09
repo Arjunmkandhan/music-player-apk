@@ -1,5 +1,7 @@
 package com.example.musicplayer
 
+// Context: Application startup and shared dependency initialization.
+
 import android.app.Application
 import android.util.Log
 import com.example.musicplayer.download.BatchJobRepository

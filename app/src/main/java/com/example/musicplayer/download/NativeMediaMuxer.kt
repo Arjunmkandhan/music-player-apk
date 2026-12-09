@@ -1,5 +1,7 @@
 package com.example.musicplayer.download
 
+// Context: Combines compatible audio/video tracks using Android media APIs.
+
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat

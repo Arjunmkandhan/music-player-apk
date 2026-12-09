@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.dynamicplaylists
 
+// Context: Compose interaction coverage for remote playlist screens.
+
 import android.content.Context
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription

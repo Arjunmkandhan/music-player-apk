@@ -1,5 +1,7 @@
 package com.example.musicplayer.download
 
+// Context: Verifies persisted remote playlist preferences.
+
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider

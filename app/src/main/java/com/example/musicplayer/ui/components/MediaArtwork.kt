@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.components
 
+// Context: Reusable media artwork loading and fallback rendering.
+
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever

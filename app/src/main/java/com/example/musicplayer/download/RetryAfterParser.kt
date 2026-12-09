@@ -1,5 +1,7 @@
 package com.example.musicplayer.download
 
+// Context: Interprets provider retry timing.
+
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 

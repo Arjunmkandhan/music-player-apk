@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.youtube
 
+// Context: Owns YouTube browse, playback selection and download state.
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope

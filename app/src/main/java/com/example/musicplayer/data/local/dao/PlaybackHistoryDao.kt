@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.local.dao
 
+// Context: Persists and retrieves playback history.
+
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy

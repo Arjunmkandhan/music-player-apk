@@ -1,0 +1,21 @@
+# Project map
+- Drop 3.0.0-beta (code 4); Android API 26–36; native Kotlin/Compose; single app module.
+- Prefix P = app/src/main/java/com/example/musicplayer; T = app/src/test/java/com/example/musicplayer; I = app/src/androidTest/java/com/example/musicplayer.
+- Build: app/build.gradle.kts; gradle/libs.versions.toml; settings.gradle.kts. CI: .github/workflows/android-ci.yml.
+- Entry: P/MainActivity.kt (Compose host); P/MusicPlayerApplication.kt (app setup); app/src/main/AndroidManifest.xml (permissions/services).
+- Routes: P/ui/navigation/AppNavGraph.kt; Songs, Videos, Browse, Playlists, YouTube, More; More links settings/history/import/dynamic playlists.
+- Local library: P/data/local/{StorageScanner,LibraryScanScope,MediaLibraryRepository,LibraryScanStateRepository}.kt; P/ui/{songs,videos,browse}; T/data/local.
+- Storage: P/data/local/{AppDatabase,Converters}.kt; P/data/local/{dao,entity}/; migration evidence app/schemas/; I/data/local.
+- Playback: P/player/{PlaybackService,PlayerController,PlaylistQueuePolicy}.kt; P/ui/components/{MiniPlayerBar,FullPlayerSheet}.kt; queue tests T/ui/playlists.
+- Ordinary playlists: P/ui/playlists/ -> P/data/local/dao/PlaylistDao.kt; T/data/local/dao; T/ui/playlists.
+- History: P/ui/history/ -> P/data/local/dao/PlaybackHistoryDao.kt.
+- Permissions/artwork: P/ui/components/{PermissionGate,MediaArtwork}.kt; theme P/ui/theme/.
+- YouTube search/play: P/ui/youtube/ -> P/data/youtube/{YouTubeRepository,OkHttpDownloader,YouTubeModels}.kt.
+- Single download: P/download/{DownloadRepository,MediaDownloadWorker,DownloadRetrySelector,NativeMediaMuxer}.kt; T/download.
+- Link import: P/ui/linkimport/ -> P/data/source/{SourceUrlClassifier,PlaylistSourceParser,NewPipePlaylistParser,SpotifyEmbedPlaylistParser,SpotifyTrackMetadataRepository}.kt; T/data/source.
+- Remote playlists: P/ui/dynamicplaylists/ -> P/download/{BatchJobRepository,PlaylistBatchWorker,DynamicPlaylistSyncRepository,DynamicPlaylistArchiveRepository,DynamicPlaylistIntegrityRepository}.kt -> P/data/local/dao/{BatchJobDao,DynamicPlaylistDao}.kt; I/download.
+- Publishing: P/download/{DownloadFilePublisher,BatchMediaRegistrationRepository}.kt; T/download; I/download.
+- Matching: P/data/youtube/YouTubeTrackMatcher.kt; T/data/youtube.
+- Settings: P/ui/settings/{AppSettingsRepository,SettingsScreen}.kt; about P/ui/about/AboutScreen.kt.
+- Exact files/symbols: python scripts/context_map.py [query] or --file <filename>; see .agent/skills/task-map/SKILL.md.
+- Build/test recipes: docs/ENGINEERING_QUALITY.md. Detailed historical decisions: docs/HISTORY.md.

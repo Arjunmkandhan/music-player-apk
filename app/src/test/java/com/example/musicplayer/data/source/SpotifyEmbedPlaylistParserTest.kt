@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.source
 
+// Context: Checks public Spotify embed playlist parsing.
+
 import com.google.gson.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

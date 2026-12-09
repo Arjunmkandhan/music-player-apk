@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.youtube
 
+// Context: Navigation surface for single-item download management.
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row

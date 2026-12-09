@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.local.entity
 
+// Context: Persisted playback event record.
+
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index

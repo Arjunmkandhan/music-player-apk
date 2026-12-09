@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.local.dao
 
+// Context: Remote playlist and occurrence persistence.
+
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy

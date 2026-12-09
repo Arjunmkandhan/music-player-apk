@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.history
 
+// Context: Playback history list, grouping and user actions.
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box

@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.songs
 
+// Context: Local audio list, search, selection and playback actions.
+
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox

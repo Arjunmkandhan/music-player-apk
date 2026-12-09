@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.local
 
+// Context: Coordinates scanning, Room reconciliation and library queries.
+
 import android.content.Context
 import com.example.musicplayer.download.DynamicPlaylistIntegrityRepository
 import com.example.musicplayer.data.local.dao.MediaDao

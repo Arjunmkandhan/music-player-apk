@@ -1,0 +1,15 @@
+# Verified constraints and invariants
+- Wrapper intentionally references local Windows ZIP (REL-001); use installed Gradle 9.5.0/JDK 21 in hosted CI. Do not change wrapper without approval.
+- AGP 9.3.3 built-in Kotlin; no org.jetbrains.kotlin.android or kotlinOptions. Dependency pins in gradle/libs.versions.toml; preserve serialization BOM 1.8.1 alignment.
+- Keep app/src/main/keepRules/rules.keep (Rhino/NewPipe). Native MediaExtractor/MediaMuxer only; no FFmpeg.
+- Private sideload; retain all-files access and .nomedia/custom folder scanning; no Play Store compliance work requested.
+- Quick refresh scans common folders and never deletes rows. Explicit Full Scan reconciles safely missing files only for accessible media types; preserve skipped/unreadable paths. First successful startup scan full, later quick.
+- File traversal, metadata extraction, Room/network/mux work off Main; preserve cancellation and service lifecycle.
+- Room v3 additive migration adds playback_history; preserve snapshots 1–3 and migration tests. Never destructive fallback.
+- Playlist reorder must be a complete unique permutation; membership removal must not delete media.
+- Separate single-download and batch paths; stage downloads before publishing; do not expose partial files.
+- Remote import is public/zero-login, no cookies/credentials; max 100 occurrences. Incomplete manifests only add/reactivate, never archive absent tracks or advance full-sync timestamp.
+- Ordered/custom/metadata display, explicit Sync, Archive/Purge are separate; no background remote polling; no destructive purge without confirmation.
+- Preserve current player/queue contracts and frozen model definitions in source; old contract snapshot available in docs/HISTORY.md.
+- Hosted CI runs JVM/lint/debug/release/instrumentation APK compilation; no emulator execution. Device acceptance is user-owned.
+- Beta merge is not stable certification; BATCH-14 abandoned; no stable tag or release authorized.

@@ -1,5 +1,7 @@
 package com.example.musicplayer.download
 
+// Context: Checks file staging, safe publication and validation.
+
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files

@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.dynamicplaylists
 
+// Context: Owns remote playlist screen state and user actions.
+
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider

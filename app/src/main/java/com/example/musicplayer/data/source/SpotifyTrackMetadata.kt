@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.source
 
+// Context: Shared Spotify track metadata for public link import.
+
 import com.google.gson.JsonParser
 
 /** Public, non-authenticated metadata needed to match one Spotify track to YouTube. */

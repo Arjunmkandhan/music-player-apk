@@ -5,8 +5,10 @@ on:
     branches:
       - main
       - "release/**"
-      - "feat/batch-dynamic-playlists"
+      - "feat/**"
       - "fix/**"
+      - "chore/**"
+      - "refactor/**"
   pull_request:
     branches:
       - main
@@ -28,6 +30,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check agent context budget and Kotlin ownership map
+        run: python3 scripts/context_map.py --check
 
       - name: Set up JDK 21
         uses: actions/setup-java@v5
@@ -50,6 +58,10 @@ jobs:
         with:
           gradle-version: "9.5.0"
           validate-wrappers: false
+
+      - name: Check patch whitespace
+        shell: bash
+        run: git diff --check HEAD^ HEAD
 
       - name: Inventory automated tests
         shell: bash
@@ -87,3 +99,4 @@ jobs:
             **/build/test-results/**
             app/schemas/**
           if-no-files-found: warn
+          retention-days: 14

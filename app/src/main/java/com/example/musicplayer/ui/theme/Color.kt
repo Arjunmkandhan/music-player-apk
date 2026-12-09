@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.theme
 
+// Context: Shared theme color definitions.
+
 import androidx.compose.ui.graphics.Color
 
 /**

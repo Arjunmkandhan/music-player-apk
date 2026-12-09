@@ -1,5 +1,7 @@
 package com.example.musicplayer.download
 
+// Context: Coordinates durable job creation, scheduling and state transitions.
+
 import android.content.Context
 import android.os.Environment
 import androidx.room.withTransaction

@@ -1,5 +1,7 @@
 package com.example.musicplayer.ui.settings
 
+// Context: Renders persisted application preferences and setting actions.
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
