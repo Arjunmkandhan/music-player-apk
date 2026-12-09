@@ -11,3 +11,62 @@
 | CI-01 | Hosted build scope | Previously passed #407/#408; current branch status must be checked |
 
 Never infer current CI success from a prior SHA. Historical task boards: docs/HISTORY.md.
+
+## Remote playlist and Browse plan
+
+Branch `work/remote-playlists-and-browse`, based on `main` at `18cf1727ae408f6bdfa041bedfd7b3f03352f2a8`. Start phase 1 when the user says to continue. Each phase ends at a working, independently reviewable commit on this branch.
+
+| Phase | Deliverable | Status |
+|---|---|---|
+| 1 | Reliable remote playlist downloads | Ready to start |
+| 2 | Track-first remote playlist detail | Pending phase 1 |
+| 3 | Browse accessible storage | Pending phase 2 |
+| 4 | File and folder management | Pending phase 3 |
+| 5 | Video playback and Play as audio | Pending phase 4 |
+
+### Findings from current `main`
+
+- Spotify imports public playlist metadata, then uses `YouTubeTrackMatcher` to find a source for each song. Low-confidence matches enter `AWAITING_SELECTION` and require a choice. YouTube and YouTube Music entries resolve their own track URLs. Each path can fail at a different stage.
+- `PlaylistBatchWorker` handles HTTP 429, 408 and 5xx explicitly. It treats other unsuccessful media responses such as 403 as generic I/O failures, and existing classification can make them terminal. Reproduce the distinction between expired stream URLs and genuinely unavailable media. Item retry deadlines and WorkManager backoff can both delay recovery. An app-level provider cooldown can remain in force when a job is resumed. Completion also updates the sync timestamp without checking manifest completeness.
+- `DynamicPlaylistDetailScreen` and `RemotePlaylistDownloadsScreen` show actions for the latest job only. A newer sync job can hide failures or pending matches from the initial import. The detail also puts maintenance, settings and job cards above the tracks.
+- `BrowseScreen` gets its folders from media rows grouped by path in `SongsViewModel`. This excludes empty folders and folders containing only other file types. Browse playback uses the service-backed queue. The local route supplies audio-style controls and has no video surface.
+- These are source findings. The user's live failure still needs a reproduction with public Spotify and YouTube inputs or a sanitized job error that identifies the failing stage.
+
+### Phase 1 — Reliable remote playlist downloads
+
+- Trace `SourceUrlClassifier` and provider parsers through `BatchJobRepository`, `PlaylistBatchWorker`, `DownloadFilePublisher` and Room registration. Reproduce one Spotify playlist and one YouTube playlist with downloadable media. Use deterministic fixtures for Spotify embed parsing, YouTube/YouTube Music pagination, Spotify match/review, stream selection and transfer errors.
+- Fix evidenced failures where they originate. Verify bounded retries, `Retry-After`, fresh stream resolution when a URL has expired, cancellation and process restart. Distinguish network/cooldown, unavailable track or format, pending match, and missing or unwritable storage. Preserve staged publication, successful files, duplicate occurrences, existing single-item downloads and the 100-occurrence limit. Check that a successful transfer from a partial manifest does not advance the full-sync timestamp or archive absent tracks.
+- Fix download and retry actions in the existing UI, including failed tracks and pending matches from earlier jobs. Make queueing missing tracks valid across jobs. Guard against double-enqueue and concurrent sync. Retain manual matching for ambiguous results and preserve the format chosen for the operation where it remains available.
+- Verify public import, matching, interrupted transfer, rate limit, explicit retry, restart and playable output. A retry must leave existing successful outputs usable and avoid duplicate files or partial media in the library.
+
+### Phase 2 — Track-first remote playlist detail
+
+- Use the local playlist detail as the interaction reference. Open on the playlist title, horizontal sort chips and track list. Tapping a downloaded track starts playback from that occurrence in the visible order. Keep imported tracks visible, with compact status and relevant row actions.
+- Put a labelled top-left three-dot menu next to Back. Include **Sync now**, **Play downloaded tracks**, **Download missing tracks**, **Retry downloads**, and entry points for download status, settings and archive/folder repair. Make per-track match, download and retry actions reachable, including when a newer batch exists. Keep progress and errors in row status or the downloads view, with confirmation for purge.
+- Match existing chip styling. Support source/custom order, Recent, Title, Album, Artist and Duration, with direction where applicable. Use available metadata and sort missing values consistently. Define Recent with a real date, such as a downloaded file's library date or a reliably stored occurrence-added time. Preserve complete, persisted custom reorder via a dedicated mode, with accessible move actions. Metadata sorting is a view and leaves custom order intact.
+- Verify row tap and menu playback, sort and queue order with duplicate occurrences, reorder after reopen, and all enabled menu actions. Check a narrow screen, large text, TalkBack labels, and loading/empty states.
+
+### Phase 3 — Browse accessible storage
+
+- Give Browse its own directory state and enumerate accessible storage one level at a time off Main. Show empty folders, folders with non-media content and accessible files, including supported removable volumes. Add navigation by storage root, breadcrumb and Back. Retain search, sort, refresh, and the explicit library scan as appropriate to Browse.
+- Keep indexed media actions working and make a newly discovered playable file accessible without a full-library scan. Files outside supported audio/video types appear as entries for management. Respect Android shared-storage permissions and provide an in-context way to grant access or use the indexed media view when full folder access is unavailable. See [Android shared storage access](https://developer.android.com/training/data-storage/manage-all-files).
+- Verify a nested tree with empty, document-only and mixed folders, removable storage if available, `.nomedia`, large directories, permission denial/revocation and existing media actions. Opening or refreshing Browse must not require a full-library scan.
+
+### Phase 4 — File and folder management
+
+- Add a visible Select action and long-press selection with individual deselection, Select all in the current view, Deselect all and exit selection. Provide create folder, rename file or folder, copy/move to a chosen destination, confirmed deletion, and details. Use the Android Sharesheet for shareable files. Keep non-media files available for these actions.
+- Handle name collisions, read-only roots, removable storage, cross-volume copy/move, cancellation and partial results. Prevent moving a folder into itself or a descendant. Preserve originals until a cross-volume copy completes. Reconcile the affected library paths, playlist references and managed download state while preserving IDs for files that were moved or renamed. Coordinate with active downloads and keep errors actionable.
+- Verify single and bulk operations with media and documents, refresh after each mutation, file count and scope in delete confirmation, and recovery after failure or interruption. Confirm that playlists still resolve moved media and Browse reflects the actual result of every mutation.
+
+### Phase 5 — Video playback and Play as audio
+
+- Route a normal Browse video tap to a local Media3 video surface with picture, sound, play/pause, seeking and fullscreen controls. Attach the surface to the existing playback session and coordinate its lifecycle with the mini-player. Keep ordinary audio playback and local library queues working.
+- Offer **Play as audio** in the Browse video long-press menu and its accessible row action, alongside Select. Use the item's audio track with video rendering disabled for that playback. Restore video for later normal playback and retain the original file and library type. Report videos without a playable audio track.
+- Verify normal video, audio-only video, subsequent normal video, audio and video queue transitions, Back, rotation, background/foreground and playback history on-device. Run the final regression across all five phases.
+
+### Verification and push cadence
+
+- The reference toolchain is JDK 21, Android SDK 36 and Gradle 9.5.0. The checked-in wrapper points to a local Windows ZIP, so use installed Gradle. Android CI [run #526](https://github.com/Arjunmkandhan/music-player-apk/actions/runs/48350446224) passed on the branch base. The context mapper also passed on a clean checkout. JDK 21 and Python are available in the planning workspace. An Android build there still requires Gradle and the SDK.
+- End each phase with a focused validation checkpoint. Run `python3 scripts/context_map.py --check`, patch whitespace checks, affected tests and the debug build where the toolchain is available. Record the commit, commands and results. Keep provider and device checks explicit and record any remaining verification before proceeding. Hosted CI compiles instrumentation tests. Run `gradle :app:connectedDebugAndroidTest` on a device or emulator for runtime coverage.
+- Push the phase commits to this branch. Its `work/` name falls outside the push triggers, so a push alone does not start hosted CI. The existing [Android CI workflow](https://github.com/Arjunmkandhan/music-player-apk/actions/workflows/android-ci.yml) supports manual runs on the branch for phase checkpoints. The agent will dispatch and monitor the full hosted run after phase 5, per the final-only CI instruction.
+- The final run checks the context map, JVM tests, lint, debug/release APKs and the instrumentation APK with `gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest`. Check the outcome against the exact final commit.

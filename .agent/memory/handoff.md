@@ -1,6 +1,6 @@
 # Handoff
-- Goal: CONTEXT-01/02 memory-first mapping and comment-only source orientation on fix/engineering-quality-and-ui.
-- Completed: compact startup, history index, task-map skill, checked mapper, all 114 Kotlin ownership headers (83 main, 21 JVM, 10 device).
-- Decisions: preserve runtime code, schemas, dependencies and test logic; no main merge; historical records available in docs/HISTORY.md.
-- Verification: Git tree coverage and reversible comment-only edits verified; mapper passed synthetic checkout and negative stale-path test; full-checkout CI and device tests pending.
-- Next: inspect branch CI; run python scripts/context_map.py --check in real checkout; continue QUALITY-02 and local beta acceptance.
+- Goal: improve remote playlist downloads and detail, then add storage browsing, file management and video playback.
+- Completed: five-phase plan and source findings in TASKS.md on `work/remote-playlists-and-browse`. Planning ownership released in SHARED.md.
+- Verification: base `18cf172` passed the real-checkout context mapper and hosted Android CI #526. Live provider and device checks remain open.
+- Constraints: push phase commits on the work branch. Manually dispatch the final hosted run after phase 5. Preserve Room, scanner, single-download and unrelated playback behavior.
+- Next: when the user says to continue, claim phase 1. Reproduce one public Spotify and one YouTube playlist failure, identify the failing stage, and verify a focused download fix.
