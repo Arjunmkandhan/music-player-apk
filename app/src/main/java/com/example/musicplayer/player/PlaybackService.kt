@@ -1,5 +1,7 @@
 package com.example.musicplayer.player
 
+// Context: Media3 background session and player lifecycle.
+
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer

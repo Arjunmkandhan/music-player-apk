@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.local
 
+// Context: Discovers accessible local media and extracts file metadata.
+
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager

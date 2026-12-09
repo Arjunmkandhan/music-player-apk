@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.local
 
+// Context: Defines scan coverage and reconciliation eligibility.
+
 import java.io.File
 
 /** Candidate directories for everyday refresh. Full scan covers all other accessible folders. */

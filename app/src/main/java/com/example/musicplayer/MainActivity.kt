@@ -1,5 +1,7 @@
 package com.example.musicplayer
 
+// Context: Compose root: dependency wiring, permissions, navigation and controller lifecycle.
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build

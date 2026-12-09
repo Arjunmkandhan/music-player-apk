@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.local
 
+// Context: Room schema and migrations; keep generated snapshots aligned.
+
 import android.content.Context
 import androidx.room.Database
 import androidx.room.Room

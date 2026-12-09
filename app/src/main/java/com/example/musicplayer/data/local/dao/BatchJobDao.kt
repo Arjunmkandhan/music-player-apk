@@ -1,5 +1,7 @@
 package com.example.musicplayer.data.local.dao
 
+// Context: Durable batch job and item state transitions in Room.
+
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
