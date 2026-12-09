@@ -17,4 +17,5 @@ Earlier chronological entries are unchanged in Git at ea0da78dd9c2c1ebe9869b21f0
 
 - Branch `work/remote-playlists-and-browse` from `main` at `18cf172`. Added the five-phase plan in TASKS.md and updated coordination and handoff.
 - Reviewed the current Markdown, source paths, tests and Android CI triggers. The base context-map check passed and existing hosted run #526 succeeded for `18cf172`.
+- Verified the matching Temurin JDK 21, Gradle 9.5.0 and Android SDK 36 toolchain with `gradle :app:tasks --all`. The workspace proxy settings resolved Gradle's dependency access. The smoke check listed tasks without running an Android build.
 - Live provider failure still needs reproduction. Implementation is pending the user's instruction to continue.
