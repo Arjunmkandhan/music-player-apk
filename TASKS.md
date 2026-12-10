@@ -85,9 +85,9 @@ Branch `work/remote-playlists-and-browse`, based on `main` at `18cf1727ae408f6bd
 |---|---|---|
 | 1 | Add selected media to a local playlist or create and add in one transaction | Implemented |
 | 2 | Share the video route and map VLC for Android 3.7.2 controls to Media3 1.11.1 | Implemented |
-| 3 | Fullscreen player controls, layout, and gestures | Planned |
-| 4 | Tracks, subtitles, and playback tools | Planned |
-| 5 | Device-dependent features and regression checks | Planned |
+| 3 | Fullscreen player controls, layout, and gestures | Implemented |
+| 4 | Tracks, subtitles, and playback tools | Implemented for supported inputs. See capability limits below. |
+| 5 | Device-dependent features and regression checks | Implemented for supported devices. See capability limits below. |
 
 ### Tasks 1–2 behavior
 
@@ -105,3 +105,12 @@ The reference is [VLC for Android 3.7.2](https://github.com/videolan/vlc-android
 | Transport, playback speed, jump, repeat, shuffle, sleep timer, A–B repeat, resume, bookmarks, and save to playlist | Public player commands handle transport and playback parameters. Range looping and timers need app scheduling. Resume and bookmarks need local persistence. Reuse the playlist picker and DAO. [Media3 player commands](https://developer.android.com/reference/kotlin/androidx/media3/common/Player) |
 | Audio and subtitle tracks, file subtitles, subtitle search and history, audio/subtitle delay, video details, and chapters | Media3 provides track selection and side-loaded formats. Subtitle search needs a provider integration. Delay controls and chapter extraction need playback or container-specific validation before feature parity can be claimed. [Track selection](https://developer.android.com/media/media3/exoplayer/track-selection) · [Supported formats](https://developer.android.com/media/media3/exoplayer/supported-formats) |
 | Picture-in-Picture, background or audio-only video playback, frame capture, equalizer, volume boost, passthrough, external displays, casting, 360° playback, and PIN lock | The activity and session can support native PiP on eligible devices. Audio effects bind to a supported audio session. Frame capture, remote output, passthrough, spherical rendering, and PIN behavior each need their own capability and lifecycle checks. Codec availability depends on the platform decoders. [Android PiP](https://developer.android.com/design/ui/mobile/guides/home-screen/picture-in-picture) · [Android audio effects](https://developer.android.com/reference/android/media/audiofx/AudioEffect) |
+
+
+### Tasks 3–5 behavior and verification
+
+- The shared video route has immersive controls, a seek bar, transport, aspect-fit modes, control and orientation locks, jump-to-time, brightness and volume adjustments, and gesture tips. Tap, double-tap seeking, swipe, pinch-to-fit, and temporary fast playback use a separate gesture layer. Buttons cover those playback and display adjustments.
+- The video tools include audio and subtitle tracks, sidecar discovery, a document picker, subtitle history, SRT timing offsets, browser subtitle search, speed, resume position, bookmarks, reported chapter markers, A–B repeat, sleep timer, repeat, shuffle, and saving the current video to a playlist. The video session owns the timer, range loop, audio-only switch, EQ, and volume boost.
+- Android devices with Picture-in-Picture support can open a PiP window from the video menu. Background audio uses the existing Media3 session. Video and audio switching preserves the queue and playhead. Frame export uses PixelCopy and the Android document picker.
+- Capability limits include in-app online subtitle search, live audio delay, timing offsets for formats other than external SRT, arbitrary container chapter parsing, selectable digital passthrough, independent secondary-display or Cast playback, 360° projection, and PIN lock. Track availability, frame capture, and audio effects depend on the active decoder and output. A failed supported action reports an error.
+- The full Android CI run covers JVM tests, lint, debug and release APKs, instrumentation APK compilation, and dependency alignment. Focused tests cover loop bounds, time input, gesture classification, subtitle shifting, and a real Media3 video/audio switch. Check physical-device controls, outputs and form factors separately.

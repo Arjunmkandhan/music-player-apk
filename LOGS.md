@@ -48,3 +48,10 @@ Earlier chronological entries are unchanged in Git at ea0da78dd9c2c1ebe9869b21f0
 - Branch `work/remote-playlists-and-browse`, combined implementation after `f419570`. Added the Browse playlist picker, atomic create-and-add, shared video routing, and the VLC capability inventory.
 - Passed `python3 scripts/context_map.py --check`, `git diff --cached --check`, and local Gradle `:app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest` with 136 JVM tests and zero failures. Verified available controls against the installed Media3 1.11.1 classes.
 - The new Room rollback test compiled. Device testing remains open. Hosted CI is skipped for this commit at the user's request.
+
+
+## 2026-12-10 IST | Codex GPT-6 | VLC-style video tasks 3–5
+
+- Branch `work/remote-playlists-and-browse`, combined implementation after `de7a1ec`. Added immersive video controls, track and subtitle tools, switchable playback modes, device outputs supported by the current engine, and focused coverage.
+- Local debug and instrumentation APKs built and 140 JVM tests passed. The pushed commit runs the full Android CI workflow. The test fixture contains a generated eight-second MP4 with audio and video.
+- See TASKS.md for capability limits and per-device checks.

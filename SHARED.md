@@ -12,4 +12,6 @@
 | Startup crash | Codex | App startup wiring, Browse provider, launch tests, and verification docs | IMPLEMENTED; implementation lock released; runtime verification tracked in STARTUP-01 |
 | Browse playlists and video route tasks 1–2 | Codex | Browse selection, playlist picker and DAO, local video and navigation, focused verification | IMPLEMENTED. Local build and test checks passed. Implementation lock released. |
 
+| VLC-style video tasks 3–5 | Codex | Video route, video session actions and preferences, PiP, scoped tests and verification | IMPLEMENTED for supported capabilities. Implementation lock released. |
+
 Claim an explicit path lock here before edits; one owner for memory. Do not change shared model, Room, playback or worker contracts without coordination and a breaking-change record. Original frozen contracts and lock history: docs/HISTORY.md. Current handoff: .agent/memory/handoff.md.

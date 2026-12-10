@@ -199,7 +199,7 @@ internal fun AppNavGraph(
                 )
             }
             composable(ROUTE_LOCAL_VIDEO) {
-                LocalVideoScreen(playerController, onBack = {
+                LocalVideoScreen(playerController, playlistViewModel, onBack = {
                     if (navController.currentDestination?.route == ROUTE_LOCAL_VIDEO) navController.popBackStack()
                 })
             }
@@ -305,6 +305,10 @@ internal fun AppNavGraph(
         FullPlayerSheet(
             playerController = playerController,
             onDismiss = { showFullPlayer = false },
+            onOpenVideo = {
+                showFullPlayer = false
+                openLocalVideo()
+            },
         )
     }
 }

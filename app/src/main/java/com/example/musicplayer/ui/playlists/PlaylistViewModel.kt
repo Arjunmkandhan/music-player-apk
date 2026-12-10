@@ -106,6 +106,16 @@ class PlaylistViewModel(
         }
     }
 
+    internal suspend fun saveVideoToPlaylist(mediaId: Long, playlistId: Long?, name: String?): Int {
+        if (playlistId != null) return playlistDao.addTracksAtEnd(playlistId, listOf(mediaId))
+        val trimmed = name?.trim().orEmpty()
+        require(trimmed.isNotEmpty())
+        return playlistDao.createWithTracks(
+            PlaylistEntity(name = trimmed, createdAt = System.currentTimeMillis() / 1_000L),
+            listOf(mediaId),
+        )
+    }
+
     fun renamePlaylist(playlistId: Long, newName: String) {
         val trimmed = newName.trim()
         if (trimmed.isEmpty()) return

@@ -13,10 +13,13 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import androidx.media3.session.SessionResult
 import com.example.musicplayer.data.local.entity.MediaItemModel
 import com.example.musicplayer.data.local.entity.MediaType
 import java.io.File
 import java.util.concurrent.CancellationException
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -256,6 +259,22 @@ class PlayerController(context: Context) : AutoCloseable {
         }
     }
 
+    internal suspend fun videoAction(action: VideoAction, mediaId: Long, options: Bundle = Bundle.EMPTY): Boolean {
+        val connected = controller ?: return false
+        if (!connected.isSessionCommandAvailable(VIDEO_ACTION)) return false
+        val arguments = Bundle(options).apply {
+            putString("action", action.name)
+            putString("mediaId", mediaId.toString())
+        }
+        val result = connected.sendCustomCommand(VIDEO_ACTION, arguments)
+        return suspendCancellableCoroutine { continuation ->
+            result.addListener(
+                { continuation.resume(runCatching { result.get().resultCode == SessionResult.RESULT_SUCCESS }.getOrDefault(false)) },
+                ContextCompat.getMainExecutor(appContext),
+            )
+        }
+    }
+
     fun refreshPosition() {
         val player = controller ?: return
         _currentPositionMs.value = player.currentPosition.coerceAtLeast(0L)
@@ -407,7 +426,6 @@ class PlayerController(context: Context) : AutoCloseable {
         const val EXTRA_DURATION_MS = "music_player_duration_ms"
         const val EXTRA_SIZE_BYTES = "music_player_size_bytes"
         const val EXTRA_DATE_ADDED_SEC = "music_player_date_added_sec"
-        const val EXTRA_MEDIA_TYPE = "music_player_media_type"
         const val EXTRA_IS_YOUTUBE_DOWNLOAD = "music_player_is_youtube_download"
         val AUDIO_EXTENSIONS = setOf("mp3", "flac", "m4a", "wav", "ogg", "opus", "aac", "wma")
         val VIDEO_EXTENSIONS = setOf("mp4", "mkv", "webm", "avi", "mov", "3gp", "m4v")
