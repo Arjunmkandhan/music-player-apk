@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.example.musicplayer.data.local.entity.MediaItemModel
+import com.example.musicplayer.data.local.entity.MediaType
 import com.example.musicplayer.ui.components.LocalMediaArtwork
 import com.example.musicplayer.ui.components.FastScroller
 import com.example.musicplayer.ui.components.formatDurationMs
@@ -79,6 +80,7 @@ fun PlaylistDetailScreen(
     viewModel: PlaylistViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onVideo: () -> Unit = {},
 ) {
     val dbTracks by remember(playlistId) { viewModel.observeTracks(playlistId) }
         .collectAsState(initial = emptyList())
@@ -96,6 +98,12 @@ fun PlaylistDetailScreen(
     var sortOrder by remember(playlistId) { mutableStateOf(PlaylistSortOrder.CUSTOM) }
     val playlistListState = rememberLazyListState()
     val displayedTracks = remember(localTracks, sortOrder) { sortPlaylistTracks(localTracks, sortOrder) }
+
+    fun playFrom(index: Int, shuffle: Boolean = false) {
+        val track = displayedTracks.getOrNull(index) ?: return
+        viewModel.playPlaylist(playlistId, displayedTracks, index, shuffle)
+        if (track.mediaType == MediaType.VIDEO) onVideo()
+    }
 
     LaunchedEffect(dbTracks) {
         selectedTrackIds = selectedTrackIds.intersect(dbTracks.map { it.id }.toSet())
@@ -170,7 +178,7 @@ fun PlaylistDetailScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Button(
-                    onClick = { viewModel.playPlaylist(playlistId, displayedTracks, 0, shuffle = false) },
+                    onClick = { playFrom(0) },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(14.dp),
                 ) {
@@ -179,7 +187,7 @@ fun PlaylistDetailScreen(
                     Text("Play All")
                 }
                 OutlinedButton(
-                    onClick = { viewModel.playPlaylist(playlistId, displayedTracks, 0, shuffle = true) },
+                    onClick = { playFrom(0, shuffle = true) },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(14.dp),
                 ) {
@@ -233,7 +241,7 @@ fun PlaylistDetailScreen(
                             selectedTrackIds = if (track.id in selectedTrackIds) selectedTrackIds - track.id
                             else selectedTrackIds + track.id
                         },
-                        onPlay = { viewModel.playPlaylist(playlistId, displayedTracks, index, shuffle = false) },
+                        onPlay = { playFrom(index) },
                         onRemove = { viewModel.removeTrackFromPlaylist(playlistId, track.id) },
                         dragModifier = if (sortOrder == PlaylistSortOrder.CUSTOM && !isSelectionMode) {
                             Modifier.pointerInput(track.id) {

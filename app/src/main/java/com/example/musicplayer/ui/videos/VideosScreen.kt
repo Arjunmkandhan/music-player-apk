@@ -62,6 +62,7 @@ fun VideosScreen(
     viewModel: VideosViewModel,
     playerController: PlayerController,
     modifier: Modifier = Modifier,
+    onVideo: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
     val currentPlaying by playerController.currentMediaItem.collectAsState()
@@ -226,7 +227,10 @@ fun VideosScreen(
                     tracks = state.videos,
                     currentTrackId = currentPlaying?.id,
                     isPlaying = isPlaying,
-                    onPlay = { video -> viewModel.playVideo(video, state.videos) },
+                    onPlay = { video ->
+                        viewModel.playVideo(video, state.videos)
+                        onVideo()
+                    },
                     onPlayNext = viewModel::playNext,
                     onAddToQueue = viewModel::addToQueue,
                     onAddToPlaylist = { video -> videoForPlaylistDialog = video },

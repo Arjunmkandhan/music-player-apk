@@ -42,3 +42,9 @@ Earlier chronological entries are unchanged in Git at ea0da78dd9c2c1ebe9869b21f0
 
 - Branch `work/remote-playlists-and-browse`, startup fix after `069ce6c`. Registered a concrete Browse file-sharing provider, deferred Browse initialization until navigation, and handled media index read failures in Browse. Added launcher, recreation and provider instrumentation checks.
 - `python3 scripts/context_map.py --check` and `git diff --cached --check` passed. Hosted Android CI verifies the fix commit. The reported device crash had no runtime trace to identify the failing component.
+
+## 2026-12-10 IST | Codex GPT-6 | Browse playlists and video route tasks 1–2
+
+- Branch `work/remote-playlists-and-browse`, combined implementation after `f419570`. Added the Browse playlist picker, atomic create-and-add, shared video routing, and the VLC capability inventory.
+- Passed `python3 scripts/context_map.py --check`, `git diff --cached --check`, and local Gradle `:app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest` with 136 JVM tests and zero failures. Verified available controls against the installed Media3 1.11.1 classes.
+- The new Room rollback test compiled. Device testing remains open. Hosted CI is skipped for this commit at the user's request.

@@ -78,3 +78,30 @@ Branch `work/remote-playlists-and-browse`, based on `main` at `18cf1727ae408f6bd
 - Use local context-map, whitespace and relevant tests for implementation checks. The combined Phases 3–5 receive one initial hosted CI run. Hosted CI compiles instrumentation tests. Run `gradle :app:connectedDebugAndroidTest` on a device or emulator for runtime coverage.
 - Phases 3–5 ship together. The final push enables this branch in the existing [Android CI workflow](https://github.com/Arjunmkandhan/music-player-apk/actions/workflows/android-ci.yml). Any correction is verified against its own pushed commit.
 - The final run checks the context map, JVM tests, lint, debug/release APKs and the instrumentation APK with `gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest`. Check the outcome against the exact final commit.
+
+## Browse playlists and VLC-style video playback
+
+| Task | Scope | Status |
+|---|---|---|
+| 1 | Add selected media to a local playlist or create and add in one transaction | Implemented |
+| 2 | Share the video route and map VLC for Android 3.7.2 controls to Media3 1.11.1 | Implemented |
+| 3 | Fullscreen player controls, layout, and gestures | Planned |
+| 4 | Tracks, subtitles, and playback tools | Planned |
+| 5 | Device-dependent features and regression checks | Planned |
+
+### Tasks 1–2 behavior
+
+- Browse keeps the current selection when the picker is cancelled. It resolves supported audio and video files in Browse sort order on save. It skips folders, other files, and unavailable media. Existing playlists retain their order and ignore duplicate membership. A failed create-and-add rolls back both the playlist and its memberships.
+- The shared route uses the existing service-backed player and its queue. Explicit video starts from Browse, Videos, and playlist detail open the video route. The mini-player reattaches to the active video. Once the route has shown a video, a transition to audio returns to its caller while playback continues. Browse uses the existing index to include known neighboring files and always resolves a newly discovered tapped file.
+- Local verification passed with 136 JVM tests and debug and instrumentation APK builds. The new Room regression test compiled. Device execution and UI acceptance remain open. This update skips hosted CI.
+
+### VLC capability inventory
+
+The reference is [VLC for Android 3.7.2](https://github.com/videolan/vlc-android/tree/3.7.2) on phones. The current baseline is Drop's Media3 1.11.1 session and Android API 26–36.
+
+| VLC control group | Implementation boundary for later tasks |
+|---|---|
+| Fullscreen, visibility, control and orientation locks, fit modes, seek, brightness, volume, pinch, hold-to-speed-up, and gesture tips | Video UI, window lifecycle, and Media3 commands. Keep gestures separate from the surface and restore temporary overrides when leaving it. [VLC controls](https://docs.videolan.me/vlc-user/android/3.X/en/video/video_player.html) |
+| Transport, playback speed, jump, repeat, shuffle, sleep timer, A–B repeat, resume, bookmarks, and save to playlist | Public player commands handle transport and playback parameters. Range looping and timers need app scheduling. Resume and bookmarks need local persistence. Reuse the playlist picker and DAO. [Media3 player commands](https://developer.android.com/reference/kotlin/androidx/media3/common/Player) |
+| Audio and subtitle tracks, file subtitles, subtitle search and history, audio/subtitle delay, video details, and chapters | Media3 provides track selection and side-loaded formats. Subtitle search needs a provider integration. Delay controls and chapter extraction need playback or container-specific validation before feature parity can be claimed. [Track selection](https://developer.android.com/media/media3/exoplayer/track-selection) · [Supported formats](https://developer.android.com/media/media3/exoplayer/supported-formats) |
+| Picture-in-Picture, background or audio-only video playback, frame capture, equalizer, volume boost, passthrough, external displays, casting, 360° playback, and PIN lock | The activity and session can support native PiP on eligible devices. Audio effects bind to a supported audio session. Frame capture, remote output, passthrough, spherical rendering, and PIN behavior each need their own capability and lifecycle checks. Codec availability depends on the platform decoders. [Android PiP](https://developer.android.com/design/ui/mobile/guides/home-screen/picture-in-picture) · [Android audio effects](https://developer.android.com/reference/android/media/audiofx/AudioEffect) |

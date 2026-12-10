@@ -15,11 +15,15 @@ import com.example.musicplayer.data.local.BrowseStorageRepository
 import com.example.musicplayer.data.local.FileOperation
 import com.example.musicplayer.data.local.MediaLibraryRepository
 import com.example.musicplayer.data.local.StorageRoot
+import com.example.musicplayer.data.local.dao.PlaylistDao
 import com.example.musicplayer.data.local.isAtOrBelow
 import com.example.musicplayer.data.local.entity.MediaItemModel
 import com.example.musicplayer.data.local.entity.MediaType
+import com.example.musicplayer.data.local.entity.PlaylistEntity
+import com.example.musicplayer.data.local.entity.PlaylistModel
 import com.example.musicplayer.player.PlayerController
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -27,6 +31,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -34,6 +39,13 @@ import kotlinx.coroutines.withContext
 internal enum class BrowseSort(val label: String) { NAME("Name"), RECENT("Recent"), SIZE("Size") }
 
 internal data class PendingTransfer(val operation: FileOperation, val paths: List<String>, val origin: String?)
+
+internal data class BrowsePlaylistSelection(
+    val entries: List<BrowseEntry>,
+    val indexed: Boolean,
+    val skippedCount: Int,
+    val error: String? = null,
+)
 
 internal data class BrowseState(
     val roots: List<StorageRoot> = emptyList(),
@@ -48,6 +60,7 @@ internal data class BrowseState(
     val busy: Boolean = false,
     val error: String? = null,
     val message: String? = null,
+    val playlistSelection: BrowsePlaylistSelection? = null,
 ) {
     val canWrite: Boolean get() = directory?.let { path ->
         !indexed && roots.any { it.writable && File(path).isAtOrBelow(File(it.path)) }
@@ -59,6 +72,7 @@ internal class BrowseViewModel private constructor(
     private val storage: BrowseStorageRepository,
     private val library: MediaLibraryRepository,
     private val player: PlayerController,
+    private val playlists: PlaylistDao,
 ) : ViewModel() {
     private val _state = MutableStateFlow(BrowseState())
     val state = _state.asStateFlow()
@@ -164,6 +178,78 @@ internal class BrowseViewModel private constructor(
     fun selectVisible(paths: List<String>) = _state.update { it.copy(selection = it.selection.orEmpty() + paths) }
     fun deselectAll() = _state.update { it.copy(selection = emptySet()) }
 
+    fun showPlaylistPicker(entries: List<BrowseEntry>) {
+        if (_state.value.busy) return
+        val media = entries.filter { !it.directory && it.mediaType != null }
+        if (media.isEmpty()) return
+        _state.update {
+            it.copy(playlistSelection = BrowsePlaylistSelection(media, it.indexed, entries.size - media.size))
+        }
+    }
+
+    fun closePlaylistPicker() {
+        if (!_state.value.busy) _state.update { it.copy(playlistSelection = null) }
+    }
+
+    fun addSelectionToPlaylist(playlist: PlaylistModel) = savePlaylistSelection(playlist.name) { mediaIds ->
+        playlists.addTracksAtEnd(playlist.playlistId, mediaIds)
+    }
+
+    fun createPlaylistWithSelection(name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        savePlaylistSelection(trimmed) { mediaIds ->
+            playlists.createWithTracks(PlaylistEntity(name = trimmed, createdAt = System.currentTimeMillis() / 1_000), mediaIds)
+        }
+    }
+
+    private fun savePlaylistSelection(name: String, save: suspend (List<Long>) -> Int) {
+        val selection = _state.value.playlistSelection ?: return
+        runOperation(refreshAfter = false) {
+            _state.update { it.copy(playlistSelection = selection.copy(error = null)) }
+            try {
+                val resolved = selection.entries.mapNotNull { entry -> resolvePlaylistEntry(entry, selection.indexed) }
+                val ids = resolved.map { it.id }.distinct()
+                if (ids.isEmpty()) {
+                    _state.update { it.copy(playlistSelection = selection.copy(error = "The selected media is unavailable.")) }
+                    return@runOperation null
+                }
+                val added = save(ids)
+                _state.update { it.copy(playlistSelection = null, selection = null) }
+                buildList {
+                    val duplicates = resolved.size - added
+                    if (added == 0) {
+                        add("The available files were already in \"$name\".")
+                    } else {
+                        add("Added $added to \"$name\".")
+                        if (duplicates > 0) add("$duplicates already included.")
+                    }
+                    val skipped = selection.entries.size - resolved.size + selection.skippedCount
+                    if (skipped > 0) add("$skipped skipped.")
+                }.joinToString(" ")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.e("BrowseViewModel", "Could not save playlist selection", error)
+                _state.update {
+                    it.copy(playlistSelection = selection.copy(error = "Could not save the playlist. Check the name and selected files, then retry."))
+                }
+                null
+            }
+        }
+    }
+
+    private suspend fun resolvePlaylistEntry(entry: BrowseEntry, indexed: Boolean): MediaItemModel? =
+        try {
+            storage.resolveMedia(entry, indexed)
+        } catch (_: IOException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+
     fun prepareTransfer(kind: FileOperation, paths: List<String>) {
         _state.update { it.copy(transfer = PendingTransfer(kind, paths, it.directory)) }
         open(null)
@@ -212,9 +298,9 @@ internal class BrowseViewModel private constructor(
 
     fun cancelOperation() { operation?.cancel() }
 
-    private fun runOperation(block: suspend () -> String?) {
+    private fun runOperation(refreshAfter: Boolean = true, block: suspend () -> String?) {
         if (_state.value.busy) return
-        listing?.cancel()
+        if (refreshAfter) listing?.cancel()
         _state.update { it.copy(busy = true) }
         operation = viewModelScope.launch {
             try {
@@ -227,7 +313,7 @@ internal class BrowseViewModel private constructor(
                 _state.update { it.copy(message = error.message ?: "The operation could not finish.") }
             } finally {
                 _state.update { it.copy(busy = false) }
-                refresh()
+                if (refreshAfter) refresh()
             }
         }
     }
@@ -247,7 +333,7 @@ internal class BrowseViewModel private constructor(
                 if (!hasAudio) return@withMedia "This video has no playable audio track."
                 player.playVideoAsAudio(media)
             } else {
-                val known = indexedMedia.associateBy { it.filePath } + (entry.path to media)
+                val known = library.mediaInFolder(media.folderPath).first().associateBy { it.filePath } + (entry.path to media)
                 val queue = order.mapNotNull { known[it.path] }.filter { it.mediaType == media.mediaType }
                 player.playQueue(queue.ifEmpty { listOf(media) }, queue.indexOfFirst { it.id == media.id }.coerceAtLeast(0))
                 if (media.mediaType == MediaType.VIDEO) onVideo()
@@ -287,7 +373,7 @@ internal class BrowseViewModel private constructor(
         ) = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                BrowseViewModel(context, BrowseStorageRepository(context, database), library, player) as T
+                BrowseViewModel(context, BrowseStorageRepository(context, database), library, player, database.playlistDao()) as T
         }
     }
 }

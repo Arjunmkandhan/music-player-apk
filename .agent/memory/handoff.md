@@ -1,6 +1,6 @@
 # Handoff
-- Goal: restore reliable launch after the five remote playlist and Browse phases on `work/remote-playlists-and-browse`.
-- Completed: Browse sharing uses an app-owned FileProvider. Browse initializes on route entry and handles media index read failures in the indexed fallback. AppStartupTest covers launcher resume, recreation, and a Sharesheet URI read.
-- Constraints: preserve the Room schema and existing playlist, playback, and shared-storage contracts. Preserve the provider authority and private URI grants.
-- Open checks: the reported device crash had no stack trace. Check Android CI against the fix commit and run AppStartupTest on a device or emulator. Other phase acceptance checks remain in TASKS.md.
-- Next: if the crash persists on the fix commit, capture `adb logcat -b crash -d` immediately after launch and inspect the first application frame and exception cause.
+- Goal: add Browse playlist saving and a shared video player without changing ownership of the playback session.
+- Completed: tasks 1–2 on `work/remote-playlists-and-browse`. Browse saves selections with PlaylistPicker and PlaylistDao. AppNavGraph opens LocalVideoScreen for video playback from Browse, Videos, and playlists. It continues using the service-backed player.
+- Constraints: preserve Room schemas, the startup fix, Browse permission and provider behavior, and existing playback and download contracts.
+- Open checks: device acceptance for playlist picking and route transitions. TASKS.md records the Media3 1.11.1 capability inventory and remaining VLC-style tasks.
+- Next authorized task when requested: Task 3, fullscreen player controls and gestures on the shared route.

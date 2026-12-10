@@ -40,12 +40,13 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.musicplayer.data.local.entity.MediaType
 import com.example.musicplayer.player.PlayerController
 import com.example.musicplayer.ui.components.FullPlayerSheet
 import com.example.musicplayer.ui.components.MiniPlayerBar
 import com.example.musicplayer.ui.browse.BrowseScreen
 import com.example.musicplayer.ui.browse.BrowseViewModel
-import com.example.musicplayer.ui.browse.LocalVideoScreen
+import com.example.musicplayer.ui.video.LocalVideoScreen
 import com.example.musicplayer.ui.more.MoreScreen
 import com.example.musicplayer.ui.history.HistoryScreen
 import com.example.musicplayer.ui.history.HistoryViewModel
@@ -112,6 +113,9 @@ internal fun AppNavGraph(
     val currentDestination = backStackEntry?.destination
     val showVideo by playerController.showVideo.collectAsState()
     var showFullPlayer by remember { mutableStateOf(false) }
+    val openLocalVideo: () -> Unit = {
+        navController.navigate(ROUTE_LOCAL_VIDEO) { launchSingleTop = true }
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -121,7 +125,7 @@ internal fun AppNavGraph(
                 MiniPlayerBar(
                     playerController = playerController,
                     onExpand = {
-                        if (showVideo) navController.navigate(ROUTE_LOCAL_VIDEO) { launchSingleTop = true }
+                        if (showVideo) openLocalVideo()
                         else showFullPlayer = true
                     },
                 )
@@ -184,18 +188,20 @@ internal fun AppNavGraph(
             }
 
             composable(TopTab.VIDEOS.route) {
-                VideosScreen(viewModel = videosViewModel, playerController = playerController)
+                VideosScreen(viewModel = videosViewModel, playerController = playerController, onVideo = openLocalVideo)
             }
 
             composable(TopTab.BROWSE.route) {
                 BrowseScreen(
                     viewModel = browseViewModel(),
                     songs = songsViewModel,
-                    onVideo = { navController.navigate(ROUTE_LOCAL_VIDEO) { launchSingleTop = true } },
+                    onVideo = openLocalVideo,
                 )
             }
             composable(ROUTE_LOCAL_VIDEO) {
-                LocalVideoScreen(playerController, onBack = { navController.popBackStack() })
+                LocalVideoScreen(playerController, onBack = {
+                    if (navController.currentDestination?.route == ROUTE_LOCAL_VIDEO) navController.popBackStack()
+                })
             }
 
             composable(TopTab.PLAYLISTS.route) {
@@ -227,6 +233,7 @@ internal fun AppNavGraph(
                     onBack = { navController.popBackStack() },
                     onPlayTracks = { tracks, startIndex ->
                         playerController.playQueue(tracks, startIndex, shuffle = false)
+                        if (tracks.getOrNull(startIndex)?.mediaType == MediaType.VIDEO) openLocalVideo()
                     },
                 )
             }
@@ -240,6 +247,7 @@ internal fun AppNavGraph(
                     playlistId = playlistId,
                     viewModel = playlistViewModel,
                     onBack = { navController.popBackStack() },
+                    onVideo = openLocalVideo,
                 )
             }
 

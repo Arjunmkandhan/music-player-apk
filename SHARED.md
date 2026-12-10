@@ -10,5 +10,6 @@
 | Remote playlists and Browse phase 2 | Codex | Remote playlist detail, ordering, verification and workflow docs | IMPLEMENTED; implementation lock released; device checks pending |
 | Remote playlists and Browse phases 3–5 | Codex | Browse UI and storage, file mutations, local video, targeted tests and final CI | IMPLEMENTED; implementation lock released; device checks pending |
 | Startup crash | Codex | App startup wiring, Browse provider, launch tests, and verification docs | IMPLEMENTED; implementation lock released; runtime verification tracked in STARTUP-01 |
+| Browse playlists and video route tasks 1–2 | Codex | Browse selection, playlist picker and DAO, local video and navigation, focused verification | IMPLEMENTED. Local build and test checks passed. Implementation lock released. |
 
 Claim an explicit path lock here before edits; one owner for memory. Do not change shared model, Room, playback or worker contracts without coordination and a breaking-change record. Original frozen contracts and lock history: docs/HISTORY.md. Current handoff: .agent/memory/handoff.md.

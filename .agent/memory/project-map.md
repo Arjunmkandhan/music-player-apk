@@ -5,10 +5,10 @@
 - Entry: P/MainActivity.kt (Compose host); P/MusicPlayerApplication.kt (app setup); app/src/main/AndroidManifest.xml (permissions, providers, services); I/AppStartupTest.kt.
 - Routes: P/ui/navigation/AppNavGraph.kt; Songs, Videos, Browse, Playlists, YouTube, More; More links settings/history/import/dynamic playlists.
 - Local library: P/data/local/{StorageScanner,LibraryScanScope,MediaLibraryRepository,LibraryScanStateRepository}.kt; P/ui/{songs,videos,browse}; T/data/local.
-- Browse: P/ui/browse/{BrowseScreen,BrowseViewModel,BrowseDialogs,BrowseShare,BrowseFileProvider,LocalVideoScreen}.kt -> P/data/local/{BrowseStorageRepository,StorageFileOperations}.kt; T/data/local/StorageFileOperationsTest.kt.
+- Browse: P/ui/browse/{BrowseScreen,BrowseViewModel,BrowseDialogs,BrowseShare,BrowseFileProvider}.kt -> P/data/local/{BrowseStorageRepository,StorageFileOperations}.kt; T/data/local/StorageFileOperationsTest.kt.
 - Storage: P/data/local/{AppDatabase,Converters}.kt; P/data/local/{dao,entity}/; migration evidence app/schemas/; I/data/local.
-- Playback: P/player/{PlaybackService,PlayerController,PlaylistQueuePolicy}.kt; P/ui/components/{MiniPlayerBar,FullPlayerSheet}.kt; queue tests T/ui/playlists.
-- Ordinary playlists: P/ui/playlists/ -> P/data/local/dao/PlaylistDao.kt; T/data/local/dao; T/ui/playlists.
+- Playback: P/player/{PlaybackService,PlayerController,PlaylistQueuePolicy}.kt; P/ui/components/{MiniPlayerBar,FullPlayerSheet}.kt; P/ui/video/LocalVideoScreen.kt; queue tests T/ui/playlists.
+- Ordinary playlists: P/ui/playlists/ including the reusable PlaylistPicker.kt -> P/data/local/dao/PlaylistDao.kt; T/data/local/dao; T/ui/playlists.
 - History: P/ui/history/ -> P/data/local/dao/PlaybackHistoryDao.kt.
 - Permissions/artwork: P/ui/components/{PermissionGate,MediaArtwork}.kt; theme P/ui/theme/.
 - YouTube search/play: P/ui/youtube/ -> P/data/youtube/{YouTubeRepository,OkHttpDownloader,YouTubeModels}.kt.

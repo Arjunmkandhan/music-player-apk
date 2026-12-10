@@ -74,10 +74,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.musicplayer.data.local.BrowseEntry
 import com.example.musicplayer.data.local.FileOperation
-import com.example.musicplayer.data.local.entity.MediaItemModel
 import com.example.musicplayer.data.local.entity.MediaType
 import com.example.musicplayer.data.local.isAtOrBelow
-import com.example.musicplayer.ui.songs.AddToPlaylistDialog
+import com.example.musicplayer.ui.playlists.PlaylistPicker
 import com.example.musicplayer.ui.songs.SongsViewModel
 import java.io.File
 import java.text.DateFormat
@@ -113,14 +112,16 @@ internal fun BrowseScreen(
         }
     }
 
-    val visible = remember(state.entries, state.query, state.sort, state.transfer != null) {
+    val orderedEntries = remember(state.entries, state.sort) {
         val sort = when (state.sort) {
             BrowseSort.NAME -> compareBy<BrowseEntry> { it.name.lowercase() }
             BrowseSort.RECENT -> compareByDescending { it.modifiedAt }
             BrowseSort.SIZE -> compareByDescending { it.size }
         }
-        state.entries.filter { (state.transfer == null || it.directory) && it.name.contains(state.query.trim(), true) }
-            .sortedWith(compareByDescending<BrowseEntry> { it.directory }.then(sort).thenBy { it.path })
+        state.entries.sortedWith(compareByDescending<BrowseEntry> { it.directory }.then(sort).thenBy { it.path })
+    }
+    val visible = remember(orderedEntries, state.query, state.transfer != null) {
+        orderedEntries.filter { (state.transfer == null || it.directory) && it.name.contains(state.query.trim(), true) }
     }
     val selected = state.selection
     val selectedEntries = remember(state.entries, selected) { state.entries.filter { it.path in selected.orEmpty() } }
@@ -130,7 +131,6 @@ internal fun BrowseScreen(
     var rename by rememberSaveable { mutableStateOf<String?>(null) }
     var createFolder by rememberSaveable { mutableStateOf(false) }
     var delete by rememberSaveable { mutableStateOf<List<String>?>(null) }
-    var addToPlaylist by remember { mutableStateOf<MediaItemModel?>(null) }
     var menu by remember { mutableStateOf(false) }
 
     fun grantAccess() {
@@ -183,6 +183,14 @@ internal fun BrowseScreen(
                                 })
                                 DropdownMenuItem(text = { Text("Deselect all") }, enabled = selected.isNotEmpty(),
                                     onClick = { menu = false; viewModel.deselectAll() })
+                                DropdownMenuItem(
+                                    text = { Text("Add to playlist") },
+                                    enabled = selectedEntries.any { !it.directory && it.mediaType != null },
+                                    onClick = {
+                                        menu = false
+                                        viewModel.showPlaylistPicker(orderedEntries.filter { it.path in selected })
+                                    },
+                                )
                                 DropdownMenuItem(text = { Text("Copy to…") }, enabled = paths.isNotEmpty() && !state.indexed && state.roots.any { it.writable },
                                     onClick = { menu = false; viewModel.prepareTransfer(FileOperation.COPY, paths) })
                                 DropdownMenuItem(text = { Text("Move to…") }, enabled = canEdit,
@@ -306,7 +314,7 @@ internal fun BrowseScreen(
             onPlayAsAudio = { viewModel.openMedia(actionEntry, visible, audioOnly = true, onVideo = {}) },
             onPlayNext = { viewModel.withMedia(actionEntry) { songs.playNext(it); "Playing next." } },
             onQueue = { viewModel.withMedia(actionEntry) { songs.addToQueue(it); "Added to queue." } },
-            onPlaylist = { viewModel.withMedia(actionEntry) { addToPlaylist = it; null } },
+            onPlaylist = { viewModel.showPlaylistPicker(listOf(actionEntry)) },
         )
     }
 
@@ -334,11 +342,17 @@ internal fun BrowseScreen(
             dismissButton = { TextButton(onClick = { delete = null }) { Text("Cancel") } },
         )
     }
-    addToPlaylist?.let { media ->
-        AddToPlaylistDialog(media.title, library.playlists, onSelectPlaylist = {
-            songs.addToPlaylist(it.playlistId, it.name, media.id)
-            addToPlaylist = null
-        }, onDismiss = { addToPlaylist = null })
+    state.playlistSelection?.let { selection ->
+        PlaylistPicker(
+            playlists = library.playlists,
+            mediaCount = selection.entries.size,
+            skippedCount = selection.skippedCount,
+            saving = state.busy,
+            error = selection.error,
+            onAdd = viewModel::addSelectionToPlaylist,
+            onCreate = viewModel::createPlaylistWithSelection,
+            onDismiss = viewModel::closePlaylistPicker,
+        )
     }
 }
 

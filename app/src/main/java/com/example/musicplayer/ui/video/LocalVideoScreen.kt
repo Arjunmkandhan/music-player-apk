@@ -1,4 +1,4 @@
-package com.example.musicplayer.ui.browse
+package com.example.musicplayer.ui.video
 
 // Context: Attaches the existing Media3 session to a lifecycle-aware local video surface.
 
@@ -23,7 +23,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +42,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -52,13 +53,24 @@ import com.example.musicplayer.player.PlayerController
 @OptIn(UnstableApi::class)
 @Composable
 internal fun LocalVideoScreen(controller: PlayerController, onBack: () -> Unit) {
-    val session by controller.sessionPlayer.collectAsState()
-    val current by controller.currentMediaItem.collectAsState()
+    val session by controller.sessionPlayer.collectAsStateWithLifecycle()
+    val current by controller.currentMediaItem.collectAsStateWithLifecycle()
+    val showVideo by controller.showVideo.collectAsStateWithLifecycle()
     val owner = LocalLifecycleOwner.current
     val window = (LocalContext.current as? Activity)?.window
     var foreground by remember(owner) { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
     var fullscreen by rememberSaveable { mutableStateOf(false) }
+    var openedVideo by rememberSaveable { mutableStateOf(false) }
     var error by remember(session) { mutableStateOf<String?>(null) }
+
+    // A new route can arrive while the controller is still switching from an audio item.
+    LaunchedEffect(showVideo, session, current?.id) {
+        if (showVideo) {
+            openedVideo = true
+        } else if (openedVideo && session != null && current != null) {
+            onBack()
+        }
+    }
 
     DisposableEffect(owner) {
         val observer = LifecycleEventObserver { _, _ ->
@@ -103,16 +115,16 @@ internal fun LocalVideoScreen(controller: PlayerController, onBack: () -> Unit) 
             modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
             onReset = null,
             onRelease = { it.player = null },
-            update = { it.player = session.takeIf { foreground } },
+            update = { it.player = session.takeIf { foreground && showVideo } },
         )
-        if (session == null) CircularProgressIndicator(Modifier.align(Alignment.Center))
+        if (!showVideo && error == null) CircularProgressIndicator(Modifier.align(Alignment.Center))
         error?.let { Text(it, color = Color.White, modifier = Modifier.align(Alignment.Center).padding(24.dp)) }
         Row(
             Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).background(Color.Black.copy(alpha = 0.72f)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Color.White) }
-            Text(current?.title ?: "Video", Modifier.weight(1f), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(current?.takeIf { showVideo }?.title ?: "Video", Modifier.weight(1f), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
             IconButton(onClick = { fullscreen = !fullscreen }) {
                 Icon(if (fullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
                     if (fullscreen) "Exit fullscreen" else "Fullscreen", tint = Color.White)
