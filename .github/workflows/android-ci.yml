@@ -9,6 +9,7 @@ on:
       - "fix/**"
       - "chore/**"
       - "refactor/**"
+      - "work/remote-playlists-and-browse"
   pull_request:
     branches:
       - main

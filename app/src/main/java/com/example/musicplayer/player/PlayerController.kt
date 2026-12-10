@@ -4,8 +4,10 @@ package com.example.musicplayer.player
 
 import android.content.ComponentName
 import android.content.Context
+import android.app.Application
 import android.os.Bundle
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.AndroidViewModel
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -22,6 +24,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/** Keeps the session controller used by activity-scoped screens across configuration changes. */
+internal class PlaybackControllerOwner(application: Application) : AndroidViewModel(application) {
+    val controller = PlayerController(application)
+
+    override fun onCleared() {
+        controller.close()
+    }
+}
+
 /** Lifecycle-owned facade for PlaybackService, with safe pending-connection cleanup and queue restore. */
 class PlayerController(context: Context) : AutoCloseable {
     private val appContext = context.applicationContext
@@ -32,6 +43,7 @@ class PlayerController(context: Context) : AutoCloseable {
     private var defaultShuffleEnabled = false
     private var defaultRepeatMode = Player.REPEAT_MODE_OFF
     private var activePlaylistQueueId: Long? = null
+    private var pendingQueueStart: ((MediaController) -> Unit)? = null
 
     private val _currentMediaItem = MutableStateFlow<MediaItemModel?>(null)
     val currentMediaItem: StateFlow<MediaItemModel?> = _currentMediaItem.asStateFlow()
@@ -50,6 +62,10 @@ class PlayerController(context: Context) : AutoCloseable {
     val repeatMode: StateFlow<Int> = _repeatMode.asStateFlow()
     private val _activeQueue = MutableStateFlow<List<MediaItemModel>>(emptyList())
     val activeQueue: StateFlow<List<MediaItemModel>> = _activeQueue.asStateFlow()
+    private val _sessionPlayer = MutableStateFlow<Player?>(null)
+    internal val sessionPlayer: StateFlow<Player?> = _sessionPlayer.asStateFlow()
+    private val _showVideo = MutableStateFlow(false)
+    internal val showVideo: StateFlow<Boolean> = _showVideo.asStateFlow()
 
     init {
         val token = SessionToken(appContext, ComponentName(appContext, PlaybackService::class.java))
@@ -69,28 +85,61 @@ class PlayerController(context: Context) : AutoCloseable {
                     return@addListener
                 }
                 controller = connected
+                _sessionPlayer.value = connected
                 connected.addListener(listener)
-                syncQueueFromController(connected)
-                publishState()
+                val start = pendingQueueStart
+                pendingQueueStart = null
+                if (start != null) start(connected) else publishState()
             },
             ContextCompat.getMainExecutor(appContext),
         )
     }
 
     fun playQueue(items: List<MediaItemModel>, startIndex: Int = 0, shuffle: Boolean? = null) {
+        replaceQueue(items, startIndex, shuffle, audioOnly = false)
+    }
+
+    internal fun playVideoAsAudio(item: MediaItemModel) {
+        replaceQueue(listOf(item), 0, shuffle = false, audioOnly = true)
+    }
+
+    /** Refreshes edited file paths in the current session without replacing unaffected items. */
+    internal fun reconcileBrowsePaths(changes: Map<Long, MediaItemModel?>) {
+        if (changes.isEmpty()) return
+        val player = controller ?: return
+        for (index in (player.mediaItemCount - 1) downTo 0) {
+            val old = player.getMediaItemAt(index)
+            val id = old.mediaId.toLongOrNull() ?: continue
+            if (id !in changes) continue
+            val replacement = changes[id]
+            if (replacement == null) {
+                player.removeMediaItem(index)
+            } else {
+                val oldPosition = player.currentPosition.takeIf { player.currentMediaItemIndex == index }
+                val audioOnly = old.mediaMetadata.extras?.getBoolean(PLAY_VIDEO_AS_AUDIO) == true
+                player.replaceMediaItem(index, replacement.toPlayableMediaItem(audioOnly))
+                if (oldPosition != null) player.seekTo(index, oldPosition)
+            }
+        }
+        publishState()
+    }
+
+    private fun replaceQueue(items: List<MediaItemModel>, startIndex: Int, shuffle: Boolean?, audioOnly: Boolean) {
         if (items.isEmpty()) return
         activePlaylistQueueId = null
         val safeIndex = startIndex.coerceIn(0, items.lastIndex)
         queuedModels = items
         _activeQueue.value = items
-        controller?.apply {
-            shuffleModeEnabled = shuffle ?: defaultShuffleEnabled
-            repeatMode = defaultRepeatMode
-            setMediaItems(items.map { it.toPlayableMediaItem() }, safeIndex, 0L)
-            prepare()
-            play()
+        val start: (MediaController) -> Unit = { player ->
+            player.shuffleModeEnabled = shuffle ?: defaultShuffleEnabled
+            player.repeatMode = defaultRepeatMode
+            player.setMediaItems(items.map { it.toPlayableMediaItem(audioOnly) }, safeIndex, 0L)
+            player.prepare()
+            player.play()
             publishState()
         }
+        val connected = controller
+        if (connected == null) pendingQueueStart = start else start(connected)
     }
 
     /** Starts a queue owned by a user-created playlist. */
@@ -157,6 +206,7 @@ class PlayerController(context: Context) : AutoCloseable {
 
     private fun clearQueue() {
         activePlaylistQueueId = null
+        pendingQueueStart = null
         queuedModels = emptyList()
         _activeQueue.value = emptyList()
         controller?.clearMediaItems()
@@ -164,6 +214,7 @@ class PlayerController(context: Context) : AutoCloseable {
         _currentPositionMs.value = 0L
         _durationMs.value = 0L
         _isPlaying.value = false
+        _showVideo.value = false
     }
 
     fun playNext(item: MediaItemModel) {
@@ -279,11 +330,15 @@ class PlayerController(context: Context) : AutoCloseable {
         _shuffleEnabled.value = player.shuffleModeEnabled
         _repeatMode.value = player.repeatMode
         _currentMediaItem.value = queuedModels.firstOrNull { it.id.toString() == player.currentMediaItem?.mediaId }
+        _showVideo.value = _currentMediaItem.value?.mediaType == MediaType.VIDEO &&
+            player.currentMediaItem?.mediaMetadata?.extras?.getBoolean(PLAY_VIDEO_AS_AUDIO) != true
     }
 
     override fun close() {
         if (closed) return
         closed = true
+        pendingQueueStart = null
+        _sessionPlayer.value = null
         val connected = controller
         if (connected != null) {
             connected.removeListener(listener)
@@ -295,7 +350,7 @@ class PlayerController(context: Context) : AutoCloseable {
         controllerFuture = null
     }
 
-    private fun MediaItemModel.toPlayableMediaItem(): MediaItem {
+    private fun MediaItemModel.toPlayableMediaItem(audioOnly: Boolean = false): MediaItem {
         val extras = Bundle().apply {
             putString(EXTRA_FOLDER_PATH, folderPath)
             putLong(EXTRA_DURATION_MS, durationMs)
@@ -303,6 +358,7 @@ class PlayerController(context: Context) : AutoCloseable {
             putLong(EXTRA_DATE_ADDED_SEC, dateAddedSec)
             putString(EXTRA_MEDIA_TYPE, mediaType.name)
             putBoolean(EXTRA_IS_YOUTUBE_DOWNLOAD, isYouTubeDownload)
+            if (audioOnly) putBoolean(PLAY_VIDEO_AS_AUDIO, true)
         }
         return MediaItem.Builder()
             .setMediaId(id.toString())

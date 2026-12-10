@@ -31,3 +31,9 @@ Earlier chronological entries are unchanged in Git at ea0da78dd9c2c1ebe9869b21f0
 - Branch `work/remote-playlists-and-browse`, Phase 2 commit. Added the track-first remote detail, top-left playlist actions, metadata sorting, persisted reorder, and regression coverage.
 - Passed `python3 scripts/context_map.py --check`, `git diff --cached --check`, and Gradle `:app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug` with 129 JVM tests and zero failures.
 - Device execution of Compose tests, narrow layouts, large text and TalkBack remain pending. Hosted CI is deferred until phase 5.
+
+## 2026-12-10 IST | Codex GPT-6 | Remote playlists and Browse phases 3–5
+
+- Branch `work/remote-playlists-and-browse`, combined implementation commit. Added directory browsing, file and folder operations, protected download paths, Media3 video and per-item audio-only playback.
+- Local context mapping, whitespace checks, 136 JVM tests and the debug APK passed. The final push runs Android CI for lint, debug and release APKs, and instrumentation compilation.
+- Device checks include removable storage, permission changes, playback mode transitions and rotation.

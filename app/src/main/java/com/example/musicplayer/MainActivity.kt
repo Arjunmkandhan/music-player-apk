@@ -28,8 +28,11 @@ import com.example.musicplayer.download.DownloadRepository
 import com.example.musicplayer.download.BatchJobRepository
 import com.example.musicplayer.ui.dynamicplaylists.DynamicPlaylistViewModel
 import com.example.musicplayer.player.PlayerController
+import com.example.musicplayer.player.PlaybackControllerOwner
+import androidx.lifecycle.ViewModelProvider
 import com.example.musicplayer.ui.components.PermissionGate
 import com.example.musicplayer.ui.navigation.AppNavGraph
+import com.example.musicplayer.ui.browse.BrowseViewModel
 import com.example.musicplayer.ui.playlists.PlaylistViewModel
 import com.example.musicplayer.ui.songs.SongsViewModel
 import com.example.musicplayer.ui.videos.VideosViewModel
@@ -57,7 +60,7 @@ class MainActivity : ComponentActivity() {
         val youTubeRepository = YouTubeRepository()
         val spotifyTrackMetadataRepository = SpotifyTrackMetadataRepository()
         val downloadRepository = DownloadRepository.create(appContext)
-        playerController = PlayerController(appContext)
+        playerController = ViewModelProvider(this)[PlaybackControllerOwner::class.java].controller
         val settingsRepository = AppSettingsRepository(appContext)
 
         setContent {
@@ -147,6 +150,10 @@ class MainActivity : ComponentActivity() {
                     ),
                 )
 
+                val browseViewModel: BrowseViewModel = viewModel(
+                    factory = BrowseViewModel.factory(appContext, database, mediaRepository, playerController),
+                )
+
                 PermissionGate(
                     onPermissionGranted = {
                         if (settingsRepository.scanOnStartup.value) songsViewModel.startupScanLibrary()
@@ -154,6 +161,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     AppNavGraph(
                         songsViewModel = songsViewModel,
+                        browseViewModel = browseViewModel,
                         videosViewModel = videosViewModel,
                         playlistViewModel = playlistViewModel,
                         youTubeViewModel = youTubeViewModel,
@@ -168,10 +176,4 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onDestroy() {
-        if (::playerController.isInitialized) {
-            playerController.close()
-        }
-        super.onDestroy()
-    }
 }

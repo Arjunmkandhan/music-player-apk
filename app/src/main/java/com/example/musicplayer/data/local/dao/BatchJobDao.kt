@@ -16,6 +16,10 @@ import kotlinx.coroutines.flow.Flow
 /** Durable batch job/item storage. Room remains authoritative across process restarts. */
 @Dao
 interface BatchJobDao {
+
+    @Query("UPDATE batch_job_items SET output_path = :path WHERE item_id = :id")
+    suspend fun updateStoredOutputPath(id: Long, path: String)
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertJob(job: BatchJobEntity)
 

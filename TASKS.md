@@ -14,15 +14,15 @@ Never infer current CI success from a prior SHA. Historical task boards: docs/HI
 
 ## Remote playlist and Browse plan
 
-Branch `work/remote-playlists-and-browse`, based on `main` at `18cf1727ae408f6bdfa041bedfd7b3f03352f2a8`. Each phase ends at an independently reviewable commit on this branch.
+Branch `work/remote-playlists-and-browse`, based on `main` at `18cf1727ae408f6bdfa041bedfd7b3f03352f2a8`. Phases 1 and 2 have separate commits. Phases 3–5 share the final feature commit.
 
 | Phase | Deliverable | Status |
 |---|---|---|
 | 1 | Reliable remote playlist downloads | Implemented; device verification pending |
 | 2 | Track-first remote playlist detail | Implemented; device verification pending |
-| 3 | Browse accessible storage | Planned |
-| 4 | File and folder management | Pending phase 3 |
-| 5 | Video playback and Play as audio | Pending phase 4 |
+| 3 | Browse accessible storage | Implemented; device verification pending |
+| 4 | File and folder management | Implemented; device verification pending |
+| 5 | Video playback and Play as audio | Implemented; device verification pending |
 
 ### Findings from current `main`
 
@@ -69,9 +69,11 @@ Branch `work/remote-playlists-and-browse`, based on `main` at `18cf1727ae408f6bd
 - Offer **Play as audio** in the Browse video long-press menu and its accessible row action, alongside Select. Use the item's audio track with video rendering disabled for that playback. Restore video for later normal playback and retain the original file and library type. Report videos without a playable audio track.
 - Verify normal video, audio-only video, subsequent normal video, audio and video queue transitions, Back, rotation, background/foreground and playback history on-device. Run the final regression across all five phases.
 
+**Phases 3–5 results.** Browse lists one directory at a time and supports indexed media when full file access is unavailable. File actions use selection, destination navigation and confirmed deletion. Copies stage before becoming visible. Moves update indexed file paths, playlist references, download output paths, and history while preserving media IDs. Managed download folders stay in place, and files in an active playlist download are protected. Browse opens video in the existing Media3 session, with an audio-only action scoped to the selected video. Device verification remains open.
+
 ### Verification and push cadence
 
 - The reference toolchain is Temurin JDK 21, Android SDK 36 and Gradle 9.5.0. The checked-in wrapper points to a local Windows ZIP, so use installed Gradle. Android CI [run #526](https://github.com/Arjunmkandhan/music-player-apk/actions/runs/48350446224) passed on the branch base. The local context map and Gradle configuration smoke check (`gradle :app:tasks --all`) passed with the pinned toolchain and the workspace's HTTP proxy settings.
-- End each phase with a focused validation checkpoint. Run `python3 scripts/context_map.py --check`, patch whitespace checks, affected tests and the debug build where the toolchain is available. Record the commit, commands and results. Keep provider and device checks explicit and record any remaining verification before proceeding. Hosted CI compiles instrumentation tests. Run `gradle :app:connectedDebugAndroidTest` on a device or emulator for runtime coverage.
-- Push the phase commits to this branch. Its `work/` name falls outside the push triggers, so a push alone does not start hosted CI. The existing [Android CI workflow](https://github.com/Arjunmkandhan/music-player-apk/actions/workflows/android-ci.yml) supports manual runs on the branch for phase checkpoints. The agent will dispatch and monitor the full hosted run after phase 5, per the final-only CI instruction.
+- Use local context-map, whitespace and relevant tests for implementation checks. The combined Phases 3–5 receive one initial hosted CI run. Hosted CI compiles instrumentation tests. Run `gradle :app:connectedDebugAndroidTest` on a device or emulator for runtime coverage.
+- Phases 3–5 ship together. The final push enables this branch in the existing [Android CI workflow](https://github.com/Arjunmkandhan/music-player-apk/actions/workflows/android-ci.yml). Any correction is verified against its own pushed commit.
 - The final run checks the context map, JVM tests, lint, debug/release APKs and the instrumentation APK with `gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest`. Check the outcome against the exact final commit.

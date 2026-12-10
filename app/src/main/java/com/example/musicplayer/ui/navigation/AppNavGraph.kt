@@ -24,6 +24,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +44,8 @@ import com.example.musicplayer.player.PlayerController
 import com.example.musicplayer.ui.components.FullPlayerSheet
 import com.example.musicplayer.ui.components.MiniPlayerBar
 import com.example.musicplayer.ui.browse.BrowseScreen
+import com.example.musicplayer.ui.browse.BrowseViewModel
+import com.example.musicplayer.ui.browse.LocalVideoScreen
 import com.example.musicplayer.ui.more.MoreScreen
 import com.example.musicplayer.ui.history.HistoryScreen
 import com.example.musicplayer.ui.history.HistoryViewModel
@@ -84,6 +87,7 @@ private const val ROUTE_YOUTUBE = "more/youtube"
 private const val ROUTE_DOWNLOADS = "more/downloads"
 private const val ROUTE_REMOTE_DOWNLOADS = "more/remote-downloads"
 private const val ROUTE_REMOTE_PLAYLISTS = "playlists/remote"
+private const val ROUTE_LOCAL_VIDEO = "browse/video"
 private const val ROUTE_REMOTE_PLAYLIST_DETAIL = "playlists/remote/{playlistId}"
 
 /**
@@ -91,8 +95,9 @@ private const val ROUTE_REMOTE_PLAYLIST_DETAIL = "playlists/remote/{playlistId}"
  * The persistent mini-player and full player remain outside destination content.
  */
 @Composable
-fun AppNavGraph(
+internal fun AppNavGraph(
     songsViewModel: SongsViewModel,
+    browseViewModel: BrowseViewModel,
     videosViewModel: VideosViewModel,
     playlistViewModel: PlaylistViewModel,
     youTubeViewModel: YouTubeViewModel,
@@ -105,16 +110,20 @@ fun AppNavGraph(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
+    val showVideo by playerController.showVideo.collectAsState()
     var showFullPlayer by remember { mutableStateOf(false) }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            Column {
+            if (currentDestination?.route != ROUTE_LOCAL_VIDEO) Column {
                 MiniPlayerBar(
                     playerController = playerController,
-                    onExpand = { showFullPlayer = true },
+                    onExpand = {
+                        if (showVideo) navController.navigate(ROUTE_LOCAL_VIDEO) { launchSingleTop = true }
+                        else showFullPlayer = true
+                    },
                 )
                 NavigationBar(
                     containerColor = com.example.musicplayer.ui.theme.SpotifyBlack,
@@ -180,9 +189,13 @@ fun AppNavGraph(
 
             composable(TopTab.BROWSE.route) {
                 BrowseScreen(
-                    viewModel = songsViewModel,
-                    playerController = playerController,
+                    viewModel = browseViewModel,
+                    songs = songsViewModel,
+                    onVideo = { navController.navigate(ROUTE_LOCAL_VIDEO) { launchSingleTop = true } },
                 )
+            }
+            composable(ROUTE_LOCAL_VIDEO) {
+                LocalVideoScreen(playerController, onBack = { navController.popBackStack() })
             }
 
             composable(TopTab.PLAYLISTS.route) {
