@@ -37,3 +37,8 @@ Earlier chronological entries are unchanged in Git at ea0da78dd9c2c1ebe9869b21f0
 - Branch `work/remote-playlists-and-browse`, combined implementation commit. Added directory browsing, file and folder operations, protected download paths, Media3 video and per-item audio-only playback.
 - Local context mapping, whitespace checks, 136 JVM tests and the debug APK passed. The final push runs Android CI for lint, debug and release APKs, and instrumentation compilation.
 - Device checks include removable storage, permission changes, playback mode transitions and rotation.
+
+## 2026-12-10 IST | Codex GPT-6 | Startup crash investigation
+
+- Branch `work/remote-playlists-and-browse`, startup fix after `069ce6c`. Registered a concrete Browse file-sharing provider, deferred Browse initialization until navigation, and handled media index read failures in Browse. Added launcher, recreation and provider instrumentation checks.
+- `python3 scripts/context_map.py --check` and `git diff --cached --check` passed. Hosted Android CI verifies the fix commit. The reported device crash had no runtime trace to identify the failing component.

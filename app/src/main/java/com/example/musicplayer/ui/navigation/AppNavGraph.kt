@@ -97,7 +97,7 @@ private const val ROUTE_REMOTE_PLAYLIST_DETAIL = "playlists/remote/{playlistId}"
 @Composable
 internal fun AppNavGraph(
     songsViewModel: SongsViewModel,
-    browseViewModel: BrowseViewModel,
+    browseViewModel: @Composable () -> BrowseViewModel,
     videosViewModel: VideosViewModel,
     playlistViewModel: PlaylistViewModel,
     youTubeViewModel: YouTubeViewModel,
@@ -189,7 +189,7 @@ internal fun AppNavGraph(
 
             composable(TopTab.BROWSE.route) {
                 BrowseScreen(
-                    viewModel = browseViewModel,
+                    viewModel = browseViewModel(),
                     songs = songsViewModel,
                     onVideo = { navController.navigate(ROUTE_LOCAL_VIDEO) { launchSingleTop = true } },
                 )

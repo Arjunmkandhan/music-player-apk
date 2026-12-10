@@ -13,6 +13,7 @@
 - Ordered/custom/metadata display, explicit Sync, Archive/Purge are separate; no background remote polling; no destructive purge without confirmation.
 - Preserve current player/queue contracts and frozen model definitions in source; old contract snapshot available in docs/HISTORY.md.
 - Browse can rename, move or delete ordinary folders. Managed download folders retain their configured paths, and active playlist downloads guard their files.
+- Android instantiates manifest providers before the launcher activity. Register `BrowseFileProvider` and preserve its private `browse-files` authority and URI grants.
 - Video-as-audio is recorded per Media3 item. PlaybackService disables video for that item and restores video selection on later items.
 - Hosted CI runs JVM/lint/debug/release/instrumentation APK compilation; no emulator execution. Device acceptance is user-owned.
 - Beta merge is not stable certification; BATCH-14 abandoned; no stable tag or release authorized.

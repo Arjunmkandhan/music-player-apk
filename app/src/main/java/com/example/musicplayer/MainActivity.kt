@@ -150,10 +150,6 @@ class MainActivity : ComponentActivity() {
                     ),
                 )
 
-                val browseViewModel: BrowseViewModel = viewModel(
-                    factory = BrowseViewModel.factory(appContext, database, mediaRepository, playerController),
-                )
-
                 PermissionGate(
                     onPermissionGranted = {
                         if (settingsRepository.scanOnStartup.value) songsViewModel.startupScanLibrary()
@@ -161,7 +157,12 @@ class MainActivity : ComponentActivity() {
                 ) {
                     AppNavGraph(
                         songsViewModel = songsViewModel,
-                        browseViewModel = browseViewModel,
+                        browseViewModel = {
+                            viewModel(
+                                viewModelStoreOwner = this@MainActivity,
+                                factory = BrowseViewModel.factory(appContext, database, mediaRepository, playerController),
+                            )
+                        },
                         videosViewModel = videosViewModel,
                         playlistViewModel = playlistViewModel,
                         youTubeViewModel = youTubeViewModel,

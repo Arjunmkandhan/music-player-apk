@@ -5,6 +5,7 @@ package com.example.musicplayer.ui.browse
 import android.content.Context
 import android.content.Intent
 import android.media.MediaExtractor
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -25,6 +26,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -55,22 +57,18 @@ internal data class BrowseState(
 internal class BrowseViewModel private constructor(
     private val context: Context,
     private val storage: BrowseStorageRepository,
-    library: MediaLibraryRepository,
+    private val library: MediaLibraryRepository,
     private val player: PlayerController,
 ) : ViewModel() {
     private val _state = MutableStateFlow(BrowseState())
     val state = _state.asStateFlow()
     private var indexedMedia = emptyList<MediaItemModel>()
+    private var indexedError: String? = null
+    private var indexedObservation: Job? = null
     private var listing: Job? = null
     private var operation: Job? = null
 
     init {
-        viewModelScope.launch {
-            library.mediaItems.collect { items ->
-                indexedMedia = items
-                if (_state.value.indexed) updateIndexedListing()
-            }
-        }
         refresh()
     }
 
@@ -84,8 +82,10 @@ internal class BrowseViewModel private constructor(
                 if (roots.isEmpty()) {
                     _state.update { it.copy(roots = emptyList(), indexed = true, directory = it.directory.takeIf { _ -> it.indexed },
                         selection = null, transfer = null) }
+                    observeIndexedMedia()
                     updateIndexedListing()
                 } else {
+                    indexedObservation?.cancel()
                     val directory = _state.value.directory?.takeIf { selected ->
                         !_state.value.indexed && roots.any { File(selected).isAtOrBelow(File(it.path)) }
                     }
@@ -103,8 +103,25 @@ internal class BrowseViewModel private constructor(
         }
     }
 
+    private fun observeIndexedMedia() {
+        if (indexedObservation?.isActive == true) return
+        indexedError = null
+        indexedObservation = viewModelScope.launch {
+            library.mediaItems.catch { error ->
+                Log.e("BrowseViewModel", "Could not observe the media index", error)
+                indexedMedia = emptyList()
+                indexedError = "Could not read the media library. Pull down to retry."
+                updateIndexedListing()
+            }.collect { items ->
+                indexedMedia = items
+                updateIndexedListing()
+            }
+        }
+    }
+
     private fun updateIndexedListing() {
         _state.update { current ->
+            if (!current.indexed) return@update current
             val entries = if (current.directory == null) {
                 indexedMedia.map { it.folderPath }.distinct().map { BrowseEntry(it, File(it).name.ifBlank { it }, true) }
             } else {
@@ -112,7 +129,7 @@ internal class BrowseViewModel private constructor(
                     BrowseEntry(it.filePath, it.title, false, it.mediaType, it.sizeBytes, it.dateAddedSec * 1_000)
                 }
             }
-            current.copy(entries = entries, loading = false, error = null)
+            current.copy(entries = entries, loading = false, error = indexedError)
         }
     }
 

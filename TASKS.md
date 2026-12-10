@@ -9,6 +9,7 @@
 | BATCH-00..13 | Remote playlist and batch flow | IMPLEMENTED; device/provider acceptance pending |
 | BATCH-14 | Abandoned scope | OUT OF SCOPE |
 | CI-01 | Hosted build scope | Previously passed #407/#408; current branch status must be checked |
+| STARTUP-01 | Crash immediately after opening the app | Startup safeguards and device smoke tests added. Verify the reported crash on a device and check hosted CI on the fix commit. |
 
 Never infer current CI success from a prior SHA. Historical task boards: docs/HISTORY.md.
 
