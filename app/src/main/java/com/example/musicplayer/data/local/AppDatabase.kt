@@ -35,7 +35,7 @@ import com.example.musicplayer.data.local.entity.PlaybackHistoryEntity
         BatchJobItemEntity::class,
         PlaybackHistoryEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -224,6 +224,17 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Additive v3 -> v4 migration for local playlist modification time and video dimensions. */
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `media_items` ADD COLUMN `video_width_px` INTEGER")
+                db.execSQL("ALTER TABLE `media_items` ADD COLUMN `video_height_px` INTEGER")
+                db.execSQL("ALTER TABLE `media_items` ADD COLUMN `video_metadata_attempted` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `playlists` ADD COLUMN `updated_at` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE `playlists` SET `updated_at` = `created_at` WHERE `updated_at` = 0")
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -235,7 +246,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     DATABASE_NAME,
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { instance = it }
             }

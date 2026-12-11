@@ -19,6 +19,8 @@ data class PlaylistEntity(
     val name: String,
     @ColumnInfo(name = "created_at")
     val createdAt: Long,
+    @ColumnInfo(name = "updated_at", defaultValue = "0")
+    val updatedAt: Long = createdAt,
 )
 
 /** Stable playlist summary used by the playlist UI. */
@@ -27,4 +29,12 @@ data class PlaylistModel(
     val name: String,
     val trackCount: Int,
     val createdAt: Long,
+    val updatedAt: Long = createdAt,
+)
+
+/** First few real media items used to build a playlist artwork mosaic. */
+data class PlaylistArtworkItem(
+    val playlistId: Long,
+    val filePath: String,
+    val mediaType: MediaType,
 )

@@ -14,6 +14,8 @@ class VideosSortTest {
         dateAdded: Long,
         size: Long,
         duration: Long,
+        width: Int? = null,
+        height: Int? = null,
     ) = MediaItemModel(
         id = id,
         filePath = "/storage/emulated/0/Movies/$title.mp4",
@@ -25,6 +27,8 @@ class VideosSortTest {
         sizeBytes = size,
         dateAddedSec = dateAdded,
         mediaType = MediaType.VIDEO,
+        videoWidthPx = width,
+        videoHeightPx = height,
     )
 
     private val videos = listOf(
@@ -55,6 +59,23 @@ class VideosSortTest {
     fun titleSortSupportsBothDirectionsWithoutCaseSensitivity() {
         assertEquals(listOf(2L, 1L, 3L), sortVideos(videos, VideoSortOrder.TITLE, VideoSortDirection.ASCENDING).map { it.id })
         assertEquals(listOf(3L, 1L, 2L), sortVideos(videos, VideoSortOrder.TITLE, VideoSortDirection.DESCENDING).map { it.id })
+    }
+
+    @Test
+    fun resolutionSortUsesPixelAreaAndKeepsUnknownDimensionsLastInBothDirections() {
+        val withResolution = listOf(
+            item(4, "Unknown", 400, 300, 30_000),
+            item(5, "Full HD", 500, 500, 30_000, width = 1920, height = 1080),
+            item(6, "HD", 600, 400, 30_000, width = 1280, height = 720),
+        )
+        assertEquals(
+            listOf(6L, 5L, 4L),
+            sortVideos(withResolution, VideoSortOrder.RESOLUTION, VideoSortDirection.ASCENDING).map { it.id },
+        )
+        assertEquals(
+            listOf(5L, 6L, 4L),
+            sortVideos(withResolution, VideoSortOrder.RESOLUTION, VideoSortDirection.DESCENDING).map { it.id },
+        )
     }
 
     @Test

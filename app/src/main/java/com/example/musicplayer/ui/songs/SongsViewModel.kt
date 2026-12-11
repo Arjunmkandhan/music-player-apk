@@ -24,7 +24,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-enum class SortOrder(val label: String) { TITLE("Title"), ARTIST("Artist"), DURATION("Duration"), DATE_ADDED("Recent"), SIZE("Size") }
+enum class SortOrder(val label: String) { TITLE("Title"), ARTIST("Artist"), ALBUM("Album"), DURATION("Duration"), DATE_ADDED("Recent"), SIZE("Size") }
 enum class SongsTab(val label: String) { ALL_SONGS("All Tracks"), FOLDERS("Folders") }
 data class FolderSummary(val path: String, val displayName: String, val trackCount: Int)
 data class SongsUiState(
@@ -142,6 +142,7 @@ class SongsViewModel(
     private fun sortItems(items: List<MediaItemModel>, order: SortOrder): List<MediaItemModel> = when (order) {
         SortOrder.TITLE -> items.sortedBy { it.title.lowercase() }
         SortOrder.ARTIST -> items.sortedBy { it.artist.lowercase() }
+        SortOrder.ALBUM -> items.sortedBy { it.album.lowercase() }
         SortOrder.DURATION -> items.sortedByDescending { it.durationMs }
         SortOrder.DATE_ADDED -> items.sortedByDescending { it.dateAddedSec }
         SortOrder.SIZE -> items.sortedByDescending { it.sizeBytes }

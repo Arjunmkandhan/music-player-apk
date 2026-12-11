@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-enum class VideoSortOrder(val label: String) { RECENT("Recent"), SIZE("Size"), TITLE("Title"), ARTIST("Artist"), DURATION("Duration"), CUSTOM("Custom") }
+enum class VideoSortOrder(val label: String) { RECENT("Recent"), SIZE("Size"), RESOLUTION("Resolution"), TITLE("Title"), ARTIST("Artist"), DURATION("Duration"), CUSTOM("Custom") }
 enum class VideoSortDirection(val label: String) {
     ASCENDING("Ascending"), DESCENDING("Descending");
     fun toggled() = if (this == ASCENDING) DESCENDING else ASCENDING
@@ -145,12 +145,37 @@ class VideosViewModel(
 
 internal fun sortVideos(videos: List<MediaItemModel>, order: VideoSortOrder, direction: VideoSortDirection, customOrderIds: List<Long> = emptyList()): List<MediaItemModel> {
     val customPositions = customOrderIds.withIndex().associate { it.value to it.index }
+    if (order == VideoSortOrder.RESOLUTION) {
+        fun pixels(item: MediaItemModel): Long? {
+            val width = item.videoWidthPx?.takeIf { it > 0 }?.toLong() ?: return null
+            val height = item.videoHeightPx?.takeIf { it > 0 }?.toLong() ?: return null
+            return width * height
+        }
+        return videos.sortedWith(Comparator { first, second ->
+            val firstPixels = pixels(first)
+            val secondPixels = pixels(second)
+            when {
+                firstPixels == null && secondPixels == null -> first.title.compareTo(second.title, ignoreCase = true)
+                firstPixels == null -> 1
+                secondPixels == null -> -1
+                else -> {
+                    val byPixels = if (direction == VideoSortDirection.ASCENDING) {
+                        firstPixels.compareTo(secondPixels)
+                    } else {
+                        secondPixels.compareTo(firstPixels)
+                    }
+                    if (byPixels != 0) byPixels else first.title.compareTo(second.title, ignoreCase = true)
+                }
+            }
+        })
+    }
     val comparator = when (order) {
         VideoSortOrder.RECENT -> compareBy<MediaItemModel> { it.dateAddedSec }
         VideoSortOrder.SIZE -> compareBy<MediaItemModel> { it.sizeBytes }
         VideoSortOrder.TITLE -> compareBy<MediaItemModel, String>(String.CASE_INSENSITIVE_ORDER) { it.title }
         VideoSortOrder.ARTIST -> compareBy<MediaItemModel, String>(String.CASE_INSENSITIVE_ORDER) { it.artist }
         VideoSortOrder.DURATION -> compareBy<MediaItemModel> { it.durationMs }
+        VideoSortOrder.RESOLUTION -> compareBy<MediaItemModel> { it.videoWidthPx?.toLong()?.times(it.videoHeightPx?.toLong() ?: 0L) ?: -1L }
         VideoSortOrder.CUSTOM -> compareBy<MediaItemModel> { customPositions[it.id] ?: Int.MAX_VALUE }
     }
     return if (order == VideoSortOrder.CUSTOM) videos.sortedWith(comparator.thenBy { it.title.lowercase() }) else if (direction == VideoSortDirection.ASCENDING) videos.sortedWith(comparator) else videos.sortedWith(comparator.reversed())

@@ -12,6 +12,7 @@ import com.example.musicplayer.data.local.entity.DynamicPlaylistEntity
 import com.example.musicplayer.data.local.entity.DynamicPlaylistEntryEntity
 import com.example.musicplayer.data.local.entity.DynamicPlaylistEntryState
 import com.example.musicplayer.data.local.entity.MediaItemEntity
+import com.example.musicplayer.data.local.entity.PlaylistArtworkItem
 import com.example.musicplayer.data.source.SourceProvider
 import kotlinx.coroutines.flow.Flow
 
@@ -54,6 +55,19 @@ interface DynamicPlaylistDao {
 
     @Query("SELECT * FROM dynamic_playlists ORDER BY created_at DESC, playlist_id DESC")
     suspend fun getAllPlaylists(): List<DynamicPlaylistEntity>
+
+    @Query(
+        "SELECT dynamic_playlist_entries.playlist_id AS playlistId, media_items.file_path AS filePath, " +
+            "media_items.media_type AS mediaType FROM dynamic_playlist_entries " +
+            "INNER JOIN media_items ON media_items.media_id = dynamic_playlist_entries.media_id " +
+            "WHERE dynamic_playlist_entries.entry_id IN (" +
+            "SELECT candidate.entry_id FROM dynamic_playlist_entries AS candidate " +
+            "WHERE candidate.playlist_id = dynamic_playlist_entries.playlist_id " +
+            "AND candidate.state = 'ACTIVE' AND candidate.media_id IS NOT NULL " +
+            "ORDER BY candidate.source_position ASC, candidate.entry_id ASC LIMIT 4) " +
+            "ORDER BY dynamic_playlist_entries.playlist_id ASC, dynamic_playlist_entries.source_position ASC, dynamic_playlist_entries.entry_id ASC",
+    )
+    fun observePlaylistArtwork(): Flow<List<PlaylistArtworkItem>>
 
     @Query("DELETE FROM dynamic_playlists WHERE playlist_id = :playlistId")
     suspend fun deletePlaylist(playlistId: Long)

@@ -10,6 +10,7 @@ import com.example.musicplayer.data.local.entity.MediaItemEntity
 import com.example.musicplayer.data.local.entity.MediaItemModel
 import com.example.musicplayer.data.local.entity.PlaylistEntity
 import com.example.musicplayer.data.local.entity.PlaylistModel
+import com.example.musicplayer.data.local.entity.PlaylistArtworkItem
 import com.example.musicplayer.data.local.entity.toModel
 import com.example.musicplayer.player.PlayerController
 import kotlinx.coroutines.flow.Flow
@@ -37,6 +38,11 @@ class PlaylistViewModel(
             started = SharingStarted.WhileSubscribed(5_000L),
             initialValue = emptyList(),
         )
+
+    val playlistArtwork: StateFlow<Map<Long, List<PlaylistArtworkItem>>> =
+        playlistDao.observePlaylistArtwork()
+            .map { items -> items.groupBy { it.playlistId } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyMap())
 
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
@@ -120,14 +126,27 @@ class PlaylistViewModel(
         val trimmed = newName.trim()
         if (trimmed.isEmpty()) return
         viewModelScope.launch {
-            runCatching { playlistDao.rename(playlistId, trimmed) }
-                .onFailure { _message.value = "Could not rename playlist" }
+            runCatching { playlistDao.rename(playlistId, trimmed, System.currentTimeMillis() / 1_000L) }
+                .onSuccess { _message.value = "Playlist renamed." }
+                .onFailure { _message.value = it.message ?: "Could not rename playlist." }
         }
     }
 
-    fun deletePlaylist(playlistId: Long) {
+    fun deletePlaylist(playlistId: Long) = deletePlaylists(listOf(playlistId))
+
+    fun deletePlaylists(playlistIds: Collection<Long>) {
+        val ids = playlistIds.distinct()
+        if (ids.isEmpty()) return
         viewModelScope.launch {
-            playlistDao.delete(playlistId)
+            runCatching { playlistDao.deletePlaylists(ids) }
+                .onSuccess { deleted ->
+                    _message.value = if (deleted == 1) {
+                        "Playlist deleted. Media files remain in your library."
+                    } else {
+                        "Deleted $deleted playlists. Media files remain in your library."
+                    }
+                }
+                .onFailure { _message.value = it.message ?: "Could not delete playlists." }
         }
     }
 
@@ -178,4 +197,20 @@ class PlaylistViewModel(
                 PlaylistViewModel(playlistDao, playerController) as T
         }
     }
+}
+
+/** Sorts playlist summaries using persisted creation/modification timestamps and a stable name tie-break. */
+internal fun sortLocalPlaylists(
+    playlists: List<PlaylistModel>,
+    sortKey: String,
+    descending: Boolean,
+): List<PlaylistModel> {
+    val comparator = when (sortKey) {
+        "TRACK_COUNT" -> compareBy<PlaylistModel> { it.trackCount }.thenBy { it.name.lowercase() }
+        "LAST_MODIFIED" -> compareBy<PlaylistModel> { it.updatedAt }.thenBy { it.name.lowercase() }
+        "RECENT" -> compareBy<PlaylistModel> { it.createdAt }.thenBy { it.name.lowercase() }
+        else -> compareBy<PlaylistModel, String>(String.CASE_INSENSITIVE_ORDER) { it.name }
+    }
+    val sorted = playlists.sortedWith(comparator)
+    return if (descending) sorted.reversed() else sorted
 }
