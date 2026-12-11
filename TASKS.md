@@ -161,3 +161,6 @@ Source `fix/-ui-design` at `171821e`; target baseline `main` at `c9f0708`. Integ
 | UIX-07/08 | Additive Room v3→v4 metadata, video resolution, modified timestamps, DAO artwork and transactional deletion; focused tests | Implemented; CI/schema export and device validation pending |
 
 The old branch's documentation history remains in its original ref. Existing remote progress, playback recovery, storage operations, Custom order editor and all video settings stay on the newer main architecture. CI serializes Room KSP work to avoid a v4 schema-export race. Device acceptance remains open.
+
+## APK distribution
+- README download links, versioned release notes and GitHub Release publishing job implemented; publication and asset verification pending CI. Current beta build 4, Room v4. Persistent signing secrets required for later releases; physical device checks remain pending.

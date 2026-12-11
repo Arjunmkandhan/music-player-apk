@@ -33,3 +33,5 @@ Private-use v2.0.0 candidate for local build/device validation before the user m
 ## Historical status — superseded by Drop 3.0.0-beta
 
 These notes describe the earlier v2.0.0 stabilization candidate and are retained as historical release documentation. The current branch's beta release is documented in `V3_BETA_RELEASE_NOTES.md`, with Android versionName `3.0.0-beta`, versionCode 4 and Room schema v3. Do not treat this v2 note as the current app version.
+
+No historical v2 APK is published in this repository at the time of release-process introduction. See [all published releases](https://github.com/Arjunmkandhan/music-player-apk/releases) for available binaries.

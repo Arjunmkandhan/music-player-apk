@@ -3,7 +3,7 @@
 - **Android version name:** `3.0.0-beta`
 - **Android version code:** `4`
 - **Release channel:** Beta / private-use sideload
-- **Database schema:** Room v3
+- **Database schema:** Room v4 (current integration; earlier v3 history below)
 - **Stability:** Not a stable release; local emulator/device acceptance is pending.
 
 ## Highlights
@@ -31,9 +31,13 @@ Hosted CI runs JVM unit tests, lint, debug/release APK builds, Room/serializatio
 
 The user will install the APK and perform emulator/device testing locally. Verify first launch and Room upgrade from v2, storage permissions/scanning, playback/queue behavior, remote playlist import/sync/download/retry/cancel/archive flows, playback history and navigation. Report defects before considering a stable release.
 
-**This beta merge is not a stable release certification. No stable tag or public distribution is implied.**
+**Historical beta merge note:** this was not stable-release certification. Current distribution is documented below.
 
 
 ## Integration status — 2026-12-03
 
 PR #19 was squash-merged into `main` as commit `bbb1cccee6dad4197a306161c583bfa6693717e9`. Main-branch hosted CI run #415 is pending. The user authorized this beta merge before local emulator/device acceptance; those checks remain outstanding. Do not treat the merge as stable-release certification.
+
+## Current downloadable beta — 2026-12-11
+
+See [current release notes](docs/releases/3.0.0-beta.md) and [GitHub Releases](https://github.com/Arjunmkandhan/music-player-apk/releases). The current integration adds Room v4 video metadata and playlist timestamps, the UI overhaul, and expanded Browse/video/remote progress features. Main run 48789181993 passed; release publication requires its own passing CI and signature checks. Device acceptance remains pending.

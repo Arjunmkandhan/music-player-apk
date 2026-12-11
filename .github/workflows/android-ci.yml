@@ -90,6 +90,15 @@ jobs:
       - name: Run all JVM tests, lint, and debug/release builds
         run: gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest --continue --stacktrace --no-parallel --max-workers=1
 
+      - name: Upload unsigned release APK for publishing
+        if: success() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-apk-unsigned
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Upload JVM, lint, and Room schema reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -101,3 +110,137 @@ jobs:
             app/schemas/**
           if-no-files-found: warn
           retention-days: 14
+
+  publish-apk:
+    name: Publish signed APK to GitHub Releases
+    needs: unit-and-build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout tested revision
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve release version and prevent replacement
+        id: version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)"
+          CODE="$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+).*/\1/p' app/build.gradle.kts)"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ && "$CODE" =~ ^[0-9]+$ ]]
+          TAG="v$VERSION"
+          echo "publish=false" >> "$GITHUB_OUTPUT"
+          if [[ ! -f "docs/releases/$VERSION.md" ]]; then
+            echo "No release notes for $VERSION; skipping publication."
+            exit 0
+          fi
+          if gh release view "$TAG" --json isDraft,assets > "$RUNNER_TEMP/existing-release.json" 2>/dev/null; then
+            jq -e '(.isDraft | not) and ([.assets[].name] | contains(["drop.apk","drop.apk.sha256"]))' "$RUNNER_TEMP/existing-release.json" >/dev/null || {
+              echo "::error::Existing incomplete release; inspect manually."
+              exit 1
+            }
+            echo "Release $TAG already exists; leaving it unchanged."
+            exit 0
+          fi
+          if git show-ref --verify --quiet "refs/tags/$TAG"; then
+            [[ "$(git rev-parse "$TAG^{commit}")" == "$GITHUB_SHA" ]] || {
+              echo "::error::Tag points to a different commit; refusing replacement."
+              exit 1
+            }
+          fi
+          {
+            echo "publish=true"
+            echo "version=$VERSION"
+            echo "code=$CODE"
+            echo "tag=$TAG"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Download exact CI-built release APK
+        if: steps.version.outputs.publish == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: release-apk-unsigned
+          path: unsigned-apk
+
+      - name: Set up JDK 21
+        if: steps.version.outputs.publish == 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        if: steps.version.outputs.publish == 'true'
+        uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: 15859902
+
+      - name: Install APK signing tools
+        if: steps.version.outputs.publish == 'true'
+        run: sdkmanager "build-tools;36.0.0"
+
+      - name: Align, sign, verify and checksum APK
+        if: steps.version.outputs.publish == 'true'
+        id: signing
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          KEYSTORE_BASE64: ${{ secrets.DROP_SIGNING_KEYSTORE_BASE64 }}
+          DROP_KS_PASSWORD: ${{ secrets.DROP_SIGNING_STORE_PASSWORD }}
+          DROP_KEY_ALIAS: ${{ secrets.DROP_SIGNING_KEY_ALIAS }}
+          DROP_KEY_PASSWORD: ${{ secrets.DROP_SIGNING_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          chmod 700 "$tmp"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          if [[ -n "$KEYSTORE_BASE64" && -n "$DROP_KS_PASSWORD" && -n "$DROP_KEY_ALIAS" && -n "$DROP_KEY_PASSWORD" ]]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$tmp/signing.jks"
+            echo "mode=persistent release certificate" >> "$GITHUB_OUTPUT"
+          elif [[ -z "$KEYSTORE_BASE64$DROP_KS_PASSWORD$DROP_KEY_ALIAS$DROP_KEY_PASSWORD" && "$VERSION" == "3.0.0-beta" ]]; then
+            DROP_KS_PASSWORD="$(openssl rand -hex 32)"
+            echo "::add-mask::$DROP_KS_PASSWORD"
+            export DROP_KS_PASSWORD DROP_KEY_PASSWORD="$DROP_KS_PASSWORD" DROP_KEY_ALIAS="drop-beta"
+            keytool -genkeypair -storetype PKCS12 -keystore "$tmp/signing.jks" -alias "$DROP_KEY_ALIAS" -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=Drop One-time Beta" -storepass:env DROP_KS_PASSWORD -keypass:env DROP_KEY_PASSWORD -noprompt
+            echo "mode=one-time beta certificate; future differently signed versions require backup and reinstall" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Configure all four persistent signing secrets before publishing this version."
+            exit 1
+          fi
+          chmod 600 "$tmp/signing.jks"
+          "$tools/zipalign" -P 16 -f 4 unsigned-apk/app-release-unsigned.apk "$tmp/aligned.apk"
+          mkdir -p dist
+          "$tools/apksigner" sign --ks "$tmp/signing.jks" --ks-key-alias "$DROP_KEY_ALIAS" --ks-pass env:DROP_KS_PASSWORD --key-pass env:DROP_KEY_PASSWORD --out dist/drop.apk "$tmp/aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs dist/drop.apk
+          "$tools/zipalign" -c -P 16 4 dist/drop.apk
+          badging="$("$tools/aapt" dump badging dist/drop.apk)"
+          grep -F "versionCode='$VERSION_CODE'" <<< "$badging"
+          grep -F "versionName='$VERSION'" <<< "$badging"
+          (cd dist && sha256sum drop.apk > drop.apk.sha256)
+
+      - name: Publish immutable versioned release
+        if: steps.version.outputs.publish == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          TAG: ${{ steps.version.outputs.tag }}
+          SIGNING_MODE: ${{ steps.signing.outputs.mode }}
+        run: |
+          set -euo pipefail
+          cp "docs/releases/$VERSION.md" "$RUNNER_TEMP/release-notes.md"
+          printf '\n## Build provenance\n\n- Commit: %s\n- Android version code: %s\n- Signing: %s\n- CI: %s/%s/actions/runs/%s\n' "$GITHUB_SHA" "$VERSION_CODE" "$SIGNING_MODE" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$RUNNER_TEMP/release-notes.md"
+          flags=(--latest)
+          if [[ "$VERSION" == *-* ]]; then flags=(--prerelease --latest=false); fi
+          gh release create "$TAG" dist/drop.apk dist/drop.apk.sha256 --target "$GITHUB_SHA" --title "Drop $VERSION" --notes-file "$RUNNER_TEMP/release-notes.md" "${flags[@]}"
