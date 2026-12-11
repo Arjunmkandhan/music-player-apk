@@ -4,6 +4,9 @@ package com.example.musicplayer.ui.dynamicplaylists
 
 import com.example.musicplayer.writeRemoteAudioFixture
 import android.content.Context
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
@@ -16,15 +19,20 @@ import androidx.compose.ui.test.performClick
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.example.musicplayer.data.local.AppDatabase
 import com.example.musicplayer.data.local.entity.DynamicPlaylistEntity
 import com.example.musicplayer.data.local.entity.DynamicPlaylistEntryEntity
 import com.example.musicplayer.data.local.entity.DynamicPlaylistEntryState
 import com.example.musicplayer.data.local.entity.MediaItemEntity
 import com.example.musicplayer.data.local.entity.MediaType
+import com.example.musicplayer.data.local.entity.PlaylistEntity
 import com.example.musicplayer.data.source.SourceProvider
 import com.example.musicplayer.download.BatchJobRepository
 import com.example.musicplayer.ui.theme.MusicPlayerTheme
+import com.example.musicplayer.player.PlayerController
+import com.example.musicplayer.ui.playlists.PlaylistsScreen
+import com.example.musicplayer.ui.playlists.PlaylistViewModel
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.runBlocking
@@ -68,9 +76,8 @@ class DynamicPlaylistsScreenTest {
     fun emptyStateShowsRemotePlaylistImportDialog() {
         composeRule.setContent {
             MusicPlayerTheme(dynamicColor = false) {
-                DynamicPlaylistsScreen(
+                RemotePlaylistSection(
                     viewModel = viewModel,
-                    onBack = {},
                     onPlaylistClick = {},
                 )
             }
@@ -80,6 +87,72 @@ class DynamicPlaylistsScreenTest {
         composeRule.onNodeWithContentDescription("Import remote playlist").performClick()
         composeRule.onNodeWithText("Import a remote playlist").assertExists()
         composeRule.onNodeWithText("Preview playlist").assertExists()
+    }
+
+    @Test
+    fun overviewSwitchesSectionsAndShowsLiveTrackCounts() {
+        val (localId, remoteId) = runBlocking {
+            val local = database.playlistDao().create(PlaylistEntity(name = "On this phone", createdAt = 1))
+            val remote = database.dynamicPlaylistDao().insertPlaylist(
+                DynamicPlaylistEntity(
+                    provider = SourceProvider.SPOTIFY, remotePlaylistId = "remote-fixture",
+                    canonicalUrl = "https://open.spotify.com/playlist/remote-fixture", displayName = "Imported mix",
+                    directoryPath = context.cacheDir.absolutePath, orderedEnabled = true, dynamicSyncEnabled = false,
+                    createdAt = 1, updatedAt = 1, lastSuccessfulSyncAt = null,
+                ),
+            )
+            local to remote
+        }
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        lateinit var controller: PlayerController
+        lateinit var localViewModel: PlaylistViewModel
+        instrumentation.runOnMainSync {
+            controller = PlayerController(context)
+            localViewModel = PlaylistViewModel(database.playlistDao(), controller)
+        }
+        try {
+            var openedLocal: Long? = null
+            var openedRemote: Long? = null
+            composeRule.setContent {
+                MusicPlayerTheme(dynamicColor = false) {
+                    PlaylistsScreen(
+                        localViewModel, viewModel,
+                        onPlaylistClick = { openedLocal = it },
+                        onRemotePlaylistClick = { openedRemote = it },
+                        modifier = Modifier.widthIn(max = 400.dp),
+                    )
+                }
+            }
+
+            waitForLabel("On this phone")
+            composeRule.onNodeWithText("0 songs").assertExists()
+            composeRule.onNodeWithText("On this phone").performClick()
+            composeRule.runOnIdle { assertEquals(localId, openedLocal) }
+
+            composeRule.onNodeWithText("Remote").performClick()
+            waitForLabel("Imported mix")
+            composeRule.onNodeWithText("0 songs").assertExists()
+            runBlocking {
+                database.dynamicPlaylistDao().insertEntry(
+                    DynamicPlaylistEntryEntity(
+                        playlistId = remoteId, occurrenceKey = "remote-occurrence", providerTrackId = "track",
+                        duplicateOrdinal = 0, sourcePosition = 0, customPosition = 0, title = "Remote song",
+                        creator = null, durationMs = null, canonicalTrackUrl = null, matchSnapshotJson = null,
+                        mediaId = null, state = DynamicPlaylistEntryState.ACTIVE, archivedAt = null,
+                        lastSeenInRemoteAt = 1,
+                    ),
+                )
+            }
+            waitForLabel("1 song")
+            composeRule.onNodeWithText("Imported mix").performClick()
+            composeRule.runOnIdle { assertEquals(remoteId, openedRemote) }
+        } finally {
+            instrumentation.runOnMainSync { controller.close() }
+        }
+    }
+
+    private fun waitForLabel(label: String) {
+        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test

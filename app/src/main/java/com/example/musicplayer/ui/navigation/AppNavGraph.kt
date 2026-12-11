@@ -57,7 +57,6 @@ import com.example.musicplayer.ui.history.HistoryViewModel
 import com.example.musicplayer.ui.linkimport.LinkImportScreen
 import com.example.musicplayer.ui.linkimport.LinkImportViewModel
 import com.example.musicplayer.ui.dynamicplaylists.DynamicPlaylistViewModel
-import com.example.musicplayer.ui.dynamicplaylists.DynamicPlaylistsScreen
 import com.example.musicplayer.ui.dynamicplaylists.DynamicPlaylistDetailScreen
 import com.example.musicplayer.ui.playlists.PlaylistDetailScreen
 import com.example.musicplayer.ui.playlists.PlaylistViewModel
@@ -91,7 +90,6 @@ private const val ROUTE_LINK_IMPORT = "more/add-song"
 private const val ROUTE_YOUTUBE = "more/youtube"
 private const val ROUTE_DOWNLOADS = "more/downloads"
 private const val ROUTE_REMOTE_DOWNLOADS = "more/remote-downloads"
-private const val ROUTE_REMOTE_PLAYLISTS = "playlists/remote"
 private const val ROUTE_LOCAL_VIDEO = "browse/video"
 private const val ROUTE_REMOTE_PLAYLIST_DETAIL = "playlists/remote/{playlistId}"
 
@@ -146,7 +144,7 @@ internal fun AppNavGraph(
                     TopTab.entries.forEach { tab ->
                         val selected = currentDestination?.hierarchy?.any { destination ->
                             destination.route == tab.route ||
-                                (tab == TopTab.PLAYLISTS && destination.route in setOf(ROUTE_PLAYLIST_DETAIL, ROUTE_REMOTE_PLAYLISTS, ROUTE_REMOTE_PLAYLIST_DETAIL)) ||
+                                (tab == TopTab.PLAYLISTS && destination.route in setOf(ROUTE_PLAYLIST_DETAIL, ROUTE_REMOTE_PLAYLIST_DETAIL)) ||
                                 (tab == TopTab.MORE && destination.route in setOf(ROUTE_SETTINGS, ROUTE_ABOUT, ROUTE_LINK_IMPORT, ROUTE_YOUTUBE, ROUTE_DOWNLOADS, ROUTE_REMOTE_DOWNLOADS, ROUTE_HISTORY))
                         } == true
 
@@ -219,15 +217,8 @@ internal fun AppNavGraph(
                     onPlaylistClick = { playlistId ->
                         navController.navigate("playlist_detail/$playlistId")
                     },
-                    onRemotePlaylistsClick = { navController.navigate(ROUTE_REMOTE_PLAYLISTS) },
-                )
-            }
-
-            composable(ROUTE_REMOTE_PLAYLISTS) {
-                DynamicPlaylistsScreen(
-                    viewModel = dynamicPlaylistViewModel,
-                    onBack = { navController.popBackStack() },
-                    onPlaylistClick = { playlistId -> navController.navigate("playlists/remote/$playlistId") },
+                    remoteViewModel = dynamicPlaylistViewModel,
+                    onRemotePlaylistClick = { playlistId -> navController.navigate("playlists/remote/$playlistId") },
                 )
             }
 

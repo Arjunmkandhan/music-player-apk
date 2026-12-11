@@ -15,6 +15,8 @@ import com.example.musicplayer.data.local.entity.MediaItemEntity
 import com.example.musicplayer.data.source.SourceProvider
 import kotlinx.coroutines.flow.Flow
 
+data class RemotePlaylistSummary(val playlistId: Long, val name: String, val trackCount: Int)
+
 /** Persistence operations for remote playlist metadata and per-occurrence manifest rows. */
 @Dao
 interface DynamicPlaylistDao {
@@ -41,6 +43,14 @@ interface DynamicPlaylistDao {
 
     @Query("SELECT * FROM dynamic_playlists ORDER BY created_at DESC, playlist_id DESC")
     fun observePlaylists(): Flow<List<DynamicPlaylistEntity>>
+
+    @Query(
+        "SELECT p.playlist_id AS playlistId, p.display_name AS name, COUNT(e.entry_id) AS trackCount " +
+            "FROM dynamic_playlists p LEFT JOIN dynamic_playlist_entries e " +
+            "ON e.playlist_id = p.playlist_id AND e.state = 'ACTIVE' " +
+            "GROUP BY p.playlist_id ORDER BY p.created_at DESC, p.playlist_id DESC",
+    )
+    fun observePlaylistSummaries(): Flow<List<RemotePlaylistSummary>>
 
     @Query("SELECT * FROM dynamic_playlists ORDER BY created_at DESC, playlist_id DESC")
     suspend fun getAllPlaylists(): List<DynamicPlaylistEntity>

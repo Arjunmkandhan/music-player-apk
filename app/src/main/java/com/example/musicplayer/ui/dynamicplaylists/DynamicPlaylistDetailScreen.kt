@@ -2,6 +2,7 @@ package com.example.musicplayer.ui.dynamicplaylists
 
 // Context: Track-first remote playlist detail, sorting and explicit custom reorder.
 
+import com.example.musicplayer.ui.components.collectWhileStarted
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -48,7 +49,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,8 +61,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.flowWithLifecycle
 import com.example.musicplayer.data.local.entity.BatchJobItemEntity
 import com.example.musicplayer.data.local.entity.BatchJobItemStatus
 import com.example.musicplayer.data.local.entity.BatchJobStatus
@@ -87,11 +85,11 @@ fun DynamicPlaylistDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     val detailFlow: Flow<PlaylistJobDetailState?> = remember(viewModel, playlistId) { viewModel.observeJobDetail(playlistId) }
-    val detail by detailFlow.collectForDetail(null)
-    val mediaById by remember(viewModel, playlistId) { viewModel.observeMediaById(playlistId) }.collectForDetail(emptyMap())
-    val syncing by viewModel.syncingPlaylistIds.collectForDetail(emptySet())
+    val detail by detailFlow.collectWhileStarted(null)
+    val mediaById by remember(viewModel, playlistId) { viewModel.observeMediaById(playlistId) }.collectWhileStarted(emptyMap())
+    val syncing by viewModel.syncingPlaylistIds.collectWhileStarted(emptySet())
     val isSyncing = playlistId in syncing
-    val message by viewModel.message.collectForDetail(null)
+    val message by viewModel.message.collectWhileStarted(null)
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     LaunchedEffect(message) {
@@ -312,12 +310,6 @@ fun DynamicPlaylistDetailScreen(
 private val retryableJobStatuses = setOf(BatchJobStatus.FAILED, BatchJobStatus.COMPLETED_WITH_ERRORS)
 
 @Composable
-internal fun <T> Flow<T>.collectForDetail(initial: T): androidx.compose.runtime.State<T> {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    return remember(this, lifecycle) { flowWithLifecycle(lifecycle) }.collectAsState(initial)
-}
-
-@Composable
 private fun RemoteSortChips(
     selected: DynamicPlaylistSort,
     descending: Boolean,
@@ -423,8 +415,8 @@ private fun RemoteArchiveDialog(
     onReviewPurge: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val archiveStats by viewModel.archiveStats.collectForDetail(emptyMap())
-    val integrity by viewModel.integrityReports.collectForDetail(emptyMap())
+    val archiveStats by viewModel.archiveStats.collectWhileStarted(emptyMap())
+    val integrity by viewModel.integrityReports.collectWhileStarted(emptyMap())
     val stats = archiveStats[playlistId]
     LaunchedEffect(playlistId) { viewModel.refreshMaintenance(playlistId) }
     if (confirmPurge && stats != null) {

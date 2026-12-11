@@ -2,6 +2,7 @@ package com.example.musicplayer.ui.dynamicplaylists
 
 // Context: Download status, recovery controls and archive panels for remote playlists.
 
+import com.example.musicplayer.ui.components.collectWhileStarted
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -94,7 +95,7 @@ internal fun observeTrackTransfers(
     if (job?.status != BatchJobStatus.RUNNING) return emptyMap()
     return key(job.jobId) {
         val progress by remember(viewModel, job.jobId) { viewModel.observeTransfers(job.jobId) }
-            .collectForDetail(emptyMap())
+            .collectWhileStarted(emptyMap())
         progress
     }
 }
