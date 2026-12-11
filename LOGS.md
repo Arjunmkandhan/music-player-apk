@@ -87,3 +87,6 @@ Earlier chronological entries are unchanged in Git at ea0da78dd9c2c1ebe9869b21f0
 ## 2026-12-11 IST | ChatGPT GPT-6.2 | UIX integration
 - Main baseline `c9f0708`; actual UI source branch `fix/-ui-design` at `171821e` (127 unique commits). Integration commits `9c5d0f1`, `618bff2`, `d9e84c2`, `aa4565d` and this commit port the branch's UI and metadata changes into current main. No old screen replacement, no force push.
 - Preserve direct-file Browse, shared Media3 video and remote track progress, existing occurrence identities and local Custom editor. Use additive v3→v4 migration and serialized CI; new and existing regression sources retained. Hosted full run triggered by this final integration commit; no local Android SDK or emulator in connector environment. Device/provider acceptance remains pending.
+
+## 2026-12-11 IST | ChatGPT GPT-6.2 | APK release distribution
+- Baseline main `7024ce0` CI run 48789181993 passed. Repository had no GitHub Releases. Add top-of-README download/version links, current beta notes, historical release distinction and a main-only publication job after full CI. Sign exact CI APK, verify checksum/version, preserve previous assets. Persistent signing secrets recommended; first beta permits one-time key with reinstall warning. New workflow verification pending.

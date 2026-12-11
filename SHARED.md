@@ -25,3 +25,5 @@
 Claim an explicit path lock here before edits; one owner for memory. Do not change shared model, Room, playback or worker contracts without coordination and a breaking-change record. Original frozen contracts and lock history: docs/HISTORY.md. Current handoff: .agent/memory/handoff.md.
 
 | UIX integration | ChatGPT GPT-6.2 | UI layer, additive Room metadata and migration tests, CI serialization | Integration source committed on `fix/ui-design-integration`; verification pending; no active edit lock |
+
+| APK distribution | ChatGPT GPT-6.2 | README, release notes and Android CI release publishing | Source implemented; publication verification pending; no active lock |
