@@ -1,14 +1,14 @@
 # Current tasks
 | ID | Scope | Status |
 |---|---|---|
-| CONTEXT-01 | Memory-first docs, task map and cleanup | IMPLEMENTED / VERIFICATION PENDING |
-| CONTEXT-02 | 114 Kotlin ownership headers and bounded symbol mapper | IMPLEMENTED; fixture verification passed; full CI pending |
+| CONTEXT-01 | Memory-first docs, task map and cleanup | IMPLEMENTED; context-map gate passed at 74fd4b2; new head CI pending |
+| CONTEXT-02 | 114 Kotlin ownership headers and bounded symbol mapper | IMPLEMENTED; context map and full hosted gate passed at 74fd4b2; new head CI pending |
 | QUALITY-01 | Mini-player accessibility, CI guardrails | IMPLEMENTED / VERIFICATION PENDING |
-| QUALITY-02 | Full UI/lifecycle audit, Kotlin analyzer compatibility, regression tests | TODO |
+| QUALITY-02 | Full UI/lifecycle audit, Kotlin analyzer compatibility, regression tests | PARTIAL: lifecycle collection and settings semantics implemented; new CI/device checks, remaining adaptive/accessibility audit and analyzer trial pending |
 | LIB-01..09 | Local library/playlist/player beta acceptance | LOCAL DEVICE VERIFICATION PENDING |
 | BATCH-00..13 | Remote playlist and batch flow | IMPLEMENTED; device/provider acceptance pending |
 | BATCH-14 | Abandoned scope | OUT OF SCOPE |
-| CI-01 | Hosted build scope | Previously passed #407/#408; current branch status must be checked |
+| CI-01 | Hosted build scope | Passed run 48773101207 at 74fd4b2; quality changes require a fresh head run |
 | STARTUP-01 | Crash immediately after opening the app | Startup safeguards and device smoke tests added. Verify the reported crash on a device and check hosted CI on the fix commit. |
 
 Never infer current CI success from a prior SHA. Historical task boards: docs/HISTORY.md.
@@ -140,3 +140,10 @@ Local checks passed with 141 JVM tests, debug app and instrumentation APK builds
 **Task 5 implemented.** Video settings are grouped under Playback, Display, Audio and Subtitles. The video overlay keeps direct transport, fullscreen and subtitle controls. Settings show the current speed, repeat and shuffle modes, brightness, volume, selected tracks, active sleep timer and audio effects. Unsupported actions show an availability reason where the current video or device can determine one.
 
 The Media3 session retains ownership of the queue and runtime settings. The Android instrumentation regression exercises settings navigation and verifies that changing display fit and speed preserves the queue and position. The full Android CI workflow verifies the branch with JVM tests, lint, dependency alignment, and debug, release and instrumentation APK builds.
+
+## Quality-02 lifecycle and accessibility pass (2026-12-11)
+
+- Migrated remaining directly collected UI flows in 14 root/screen/player files to lifecycle-aware collection. Mini/full player position polling and remote retry countdown suspend below STARTED; the background Media3 session, playback history collector and WorkManager jobs remain independent of UI visibility.
+- Settings theme options expose a single radio action and switches expose a single labelled toggle action with minimum 48dp rows. Added a Compose regression for theme selection, stopped collection and restart catch-up.
+- Prior head `74fd4b2`: [Android CI run 48773101207](https://github.com/Arjunmkandhan/music-player-apk/actions/runs/48773101207) passed all hosted steps. Lifecycle commit `587687f` triggered [run 48785226609](https://github.com/Arjunmkandhan/music-player-apk/actions/runs/48785226609); it was in progress at inspection. New final commit needs its own hosted check.
+- Device/provider tests, physical video/audio controls, narrow/large-text and TalkBack sweeps, and a compatible additional Kotlin analyzer trial remain open. Do not treat a compiled instrumentation APK as executed coverage or reopen historical/out-of-scope release gates.

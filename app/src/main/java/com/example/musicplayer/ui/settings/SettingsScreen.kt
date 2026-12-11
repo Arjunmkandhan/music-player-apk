@@ -3,6 +3,9 @@ package com.example.musicplayer.ui.settings
 // Context: Renders persisted application preferences and setting actions.
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -13,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -41,14 +45,22 @@ fun SettingsScreen(settingsRepository: AppSettingsRepository, onBack: () -> Unit
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        AppThemeMode.entries.forEach { option ->
-            Row(
-                modifier = Modifier.fillMaxWidth().clickable { settingsRepository.setThemeMode(option) }
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(themeMode == option, onClick = { settingsRepository.setThemeMode(option) })
-                Text(option.label, style = MaterialTheme.typography.bodyLarge)
+        Column(Modifier.selectableGroup()) {
+            AppThemeMode.entries.forEach { option ->
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .selectable(
+                            selected = themeMode == option,
+                            role = Role.RadioButton,
+                            onClick = { settingsRepository.setThemeMode(option) },
+                        )
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = themeMode == option, onClick = null)
+                    Text(option.label, style = MaterialTheme.typography.bodyLarge)
+                }
             }
         }
 
@@ -117,7 +129,10 @@ private fun SettingSwitch(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 16.dp)) {
@@ -125,6 +140,6 @@ private fun SettingSwitch(
             Text(subtitle, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }

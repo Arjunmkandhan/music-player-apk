@@ -5,3 +5,5 @@
 - Keep Room migrations, playlist occurrence identities, the existing playback session and explicit remote sync. See TASKS.md and the Android CI workflow for checks.
 - Verify the latest branch commit in Android CI. Device checks cover playback, concurrent remote downloads and retry, accessibility at larger text sizes, and hardware-dependent PiP, capture and audio effects.
 - Next: for any failing run, inspect the failing job and exact SHA, reproduce locally, then rerun the patched head.
+
+- Quality-02 lifecycle pass: remaining direct UI flow collections migrated; position polling and retry countdown now STARTED-scoped. Settings controls expose labelled selection/toggle actions. Latest regression requires hosted compilation and device execution; full adaptive/accessibility audit and analyzer trial remain open.
