@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -123,7 +124,11 @@ class PlayerController(context: Context) : AutoCloseable {
                 player.removeMediaItem(index)
             } else {
                 val oldPosition = player.currentPosition.takeIf { player.currentMediaItemIndex == index }
-                val audioOnly = old.mediaMetadata.extras?.getBoolean(PLAY_VIDEO_AS_AUDIO) == true
+                val audioOnly = if (index == player.currentMediaItemIndex) {
+                    C.TRACK_TYPE_VIDEO in player.trackSelectionParameters.disabledTrackTypes
+                } else {
+                    old.mediaMetadata.extras?.getBoolean(PLAY_VIDEO_AS_AUDIO) == true
+                }
                 player.replaceMediaItem(index, replacement.toPlayableMediaItem(audioOnly))
                 if (oldPosition != null) player.seekTo(index, oldPosition)
             }
@@ -374,8 +379,10 @@ class PlayerController(context: Context) : AutoCloseable {
         _shuffleEnabled.value = player.shuffleModeEnabled
         _repeatMode.value = player.repeatMode
         _currentMediaItem.value = queuedModels.firstOrNull { it.id.toString() == player.currentMediaItem?.mediaId }
+        // The session applies audio-only mode to the renderer. A controller's item extras may
+        // still describe the previous mode after an in-place replacement of the same item.
         _showVideo.value = _currentMediaItem.value?.mediaType == MediaType.VIDEO &&
-            player.currentMediaItem?.mediaMetadata?.extras?.getBoolean(PLAY_VIDEO_AS_AUDIO) != true
+            C.TRACK_TYPE_VIDEO !in player.trackSelectionParameters.disabledTrackTypes
     }
 
     override fun close() {

@@ -76,3 +76,5 @@ Earlier chronological entries are unchanged in Git at ea0da78dd9c2c1ebe9869b21f0
 - Android CI run #530 passed on `b3ce17f`, including JVM tests, lint, dependency alignment and all APK builds. A separate API 35 emulator run exposed continuous settings recomposition while the sleep timer was off. Refreshed Media3 settings on changes, limited countdown updates to the timer UI and made the device test scroll each settings row into view. The follow-up commit triggers a full CI run.
 
 - Android CI run #531 passed on `1122fdc`. The emulator also exposed a race in the playback regression fixture. Both video tests now observe a ready, paused player and a completed seek before measuring whether settings preserve the playhead.
+
+- Android CI run #532 passed on `6ed69f8`. The API 35 emulator passed the portrait settings regression. The targeted playback regression then isolated an audio-only restoration failure. The controller now uses the Media3 renderer's disabled video-track state for the video surface and when replacing the active file path. Playback and CI are rerun for this commit.

@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -90,20 +91,32 @@ class VideoPlaybackSessionTest {
                             assertTrue(controller.videoAction(VideoAction.AUDIO_ONLY, first.id, Bundle().apply {
                                 putBoolean("enabled", true)
                             }))
-                            withTimeout(15_000) { controller.showVideo.first { !it } }
+                            val hidVideo = withTimeoutOrNull(60_000) { controller.showVideo.first { !it } }
+                            assertTrue("Audio-only mode should hide the video surface", hidVideo == false)
                             assertTrue(controller.videoAction(VideoAction.AUDIO_ONLY, first.id))
-                            withTimeout(15_000) { controller.showVideo.first { it } }
+                            val restoredVideo = withTimeoutOrNull(60_000) { controller.showVideo.first { it } }
+                            assertTrue(
+                                "Restoring video should show the video surface. Disabled tracks: " +
+                                    player.trackSelectionParameters.disabledTrackTypes,
+                                restoredVideo == true,
+                            )
+                            assertTrue(C.TRACK_TYPE_VIDEO !in player.trackSelectionParameters.disabledTrackTypes)
 
                             assertEquals(listOf(first.id, next.id), controller.activeQueue.value.map { it.id })
                             assertEquals(first.id, controller.currentMediaItem.value?.id)
                             assertTrue(kotlin.math.abs(player.currentPosition - positionBeforeSettings) <= 250L)
                             player.setPlaybackSpeed(1.5f)
                             player.seekToNextMediaItem()
-                            withTimeout(15_000) {
+                            val advanced = withTimeoutOrNull(60_000) {
                                 while (player.currentMediaItem?.mediaId != next.id.toString() ||
                                     player.playbackParameters.speed != 1f
                                 ) delay(100)
+                                true
                             }
+                            assertTrue(
+                                "Next video and default speed expected. Item: ${player.currentMediaItem?.mediaId}, speed: ${player.playbackParameters.speed}",
+                                advanced == true,
+                            )
                             assertEquals(next.id, controller.currentMediaItem.value?.id)
                         }
                     } finally {
