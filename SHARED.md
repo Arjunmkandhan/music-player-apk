@@ -20,4 +20,6 @@
 
 | Remote playlist follow-up 5 | Codex GPT-6.2 | Video settings, session settings readout, focused tests and protocol docs | Implemented. Lock released. Verification tracked in Android CI and device tests. |
 
+| QUALITY-02 lifecycle pass | ChatGPT GPT-6.2 | UI screen flow collection, player UI timers, regression tests, task/verification docs | IN PROGRESS |
+
 Claim an explicit path lock here before edits; one owner for memory. Do not change shared model, Room, playback or worker contracts without coordination and a breaking-change record. Original frozen contracts and lock history: docs/HISTORY.md. Current handoff: .agent/memory/handoff.md.
