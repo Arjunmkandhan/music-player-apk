@@ -2,6 +2,9 @@ package com.example.musicplayer.ui.dynamicplaylists
 
 // Context: Track-first remote playlist detail, sorting and explicit custom reorder.
 
+import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import com.example.musicplayer.ui.components.collectWhileStarted
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -127,6 +130,9 @@ fun DynamicPlaylistDetailScreen(
     var trackId by rememberSaveable(playlistId) { mutableStateOf<Long?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    var selectedEntries by rememberSaveable(playlistId) { mutableStateOf<List<Long>>(emptyList()) }
+    LaunchedEffect(entries) { selectedEntries = selectedEntries.filter { it in entriesById } }
+    BackHandler(enabled = selectedEntries.isNotEmpty() && draftIds == null && panel == null && trackId == null) { selectedEntries = emptyList() }
     LaunchedEffect(sort, descending) { listState.scrollToItem(0) }
     BackHandler(enabled = draftIds != null && panel == null && trackId == null) { if (!saving) draft = null }
 
@@ -162,7 +168,7 @@ fun DynamicPlaylistDetailScreen(
                 navigationIcon = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
-                            onClick = { if (draftIds == null) onBack() else draft = null },
+                            onClick = { if (draftIds != null) draft = null else if (selectedEntries.isNotEmpty()) selectedEntries = emptyList() else onBack() },
                             enabled = !saving,
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.ArrowBack, if (draftIds == null) "Back" else "Cancel reorder")
@@ -256,13 +262,30 @@ fun DynamicPlaylistDetailScreen(
                         },
                         onToggleDirection = { descending = !descending },
                     )
+                    if (selectedEntries.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${selectedEntries.size} selected", Modifier.weight(1f))
+                            TextButton(onClick = { selectedEntries = if (selectedEntries.size == entries.size) emptyList() else entries.map { it.entryId } }) { Text("Select all") }
+                            TextButton(onClick = {
+                                scope.launch {
+                                    val queue = viewModel.loadPlaybackQueue(playlistId, displayedEntries.filter { it.entryId in selectedEntries })
+                                    if (queue.tracks.isNotEmpty()) onPlayTracks(queue.tracks, queue.startIndex)
+                                    else snackbar.showSnackbar("No downloaded tracks selected.")
+                                }
+                            }) { Text("Play selected") }
+                            TextButton(onClick = { selectedEntries = emptyList() }) { Text("Close") }
+                        }
+                    }
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                         items(displayedEntries, key = { it.entryId }) { entry ->
                             val media = mediaById[entry.mediaId]
                             val item = itemsByEntry[entry.entryId]
                             RemoteTrackRow(entry, media, item, item.transferFrom(transfers), onClick = {
-                                if (media == null) trackId = entry.entryId else playFrom(entry.entryId)
-                            })
+                                if (selectedEntries.isNotEmpty()) {
+                                    selectedEntries = if (entry.entryId in selectedEntries) selectedEntries - entry.entryId else selectedEntries + entry.entryId
+                                } else if (media == null) trackId = entry.entryId else playFrom(entry.entryId)
+                            }, selected = if (selectedEntries.isNotEmpty()) entry.entryId in selectedEntries else null,
+                                onLongPress = { if (entry.entryId !in selectedEntries) selectedEntries = selectedEntries + entry.entryId })
                         }
                     }
                 }
@@ -345,6 +368,7 @@ private fun RemoteSortChips(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RemoteTrackRow(
     entry: DynamicPlaylistEntryEntity,
@@ -352,11 +376,13 @@ private fun RemoteTrackRow(
     item: BatchJobItemEntity?,
     progress: BatchTransferProgress?,
     onClick: () -> Unit,
+    selected: Boolean? = null,
+    onLongPress: () -> Unit = {},
 ) {
     val duration = entry.displayDuration(media)
     val artist = entry.displayArtist(media)
     ListItem(
-        modifier = Modifier.clickable(onClickLabel = if (media == null) "Show track actions" else "Play track", onClick = onClick),
+        modifier = Modifier.combinedClickable(onClickLabel = if (selected != null) "Toggle selection" else if (media == null) "Show track actions" else "Play track", onClick = onClick, onLongClickLabel = "Select track", onLongClick = onLongPress),
         leadingContent = {
             if (media != null) LocalMediaArtwork(media.filePath, media.mediaType, size = 44.dp, cornerRadius = 8.dp)
             else Icon(Icons.Rounded.MusicNote, contentDescription = null)
@@ -371,7 +397,8 @@ private fun RemoteTrackRow(
             }
         },
         trailingContent = {
-            if (media == null) Icon(Icons.Rounded.MoreVert, contentDescription = null)
+            if (selected != null) Checkbox(checked = selected, onCheckedChange = null)
+            else if (media == null) Icon(Icons.Rounded.MoreVert, contentDescription = null)
             else if (duration != null) Text(formatDurationMs(duration), style = MaterialTheme.typography.bodySmall)
         },
     )

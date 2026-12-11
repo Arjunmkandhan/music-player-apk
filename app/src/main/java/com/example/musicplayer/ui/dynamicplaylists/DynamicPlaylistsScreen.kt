@@ -2,6 +2,15 @@ package com.example.musicplayer.ui.dynamicplaylists
 
 // Context: Remote playlist list, bulk deletion and import.
 
+import com.example.musicplayer.ui.components.SortChipBar
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.layout.Box
 import com.example.musicplayer.ui.components.collectWhileStarted
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.PaddingValues
@@ -64,8 +73,27 @@ internal fun RemotePlaylistSection(
     viewModel: DynamicPlaylistViewModel,
     onPlaylistClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    grid: Boolean = false,
+    active: Boolean = true,
 ) {
     val playlists by remember(viewModel) { viewModel.observePlaylistSummaries() }.collectWhileStarted(emptyList())
+    val metadata by viewModel.playlists.collectWhileStarted(emptyList())
+    val artwork by viewModel.playlistArtwork.collectWhileStarted(emptyMap())
+    val syncing by viewModel.syncingPlaylistIds.collectWhileStarted(emptySet())
+    val prefs = LocalContext.current.getSharedPreferences("section_sort_preferences", android.content.Context.MODE_PRIVATE)
+    var sort by rememberSaveable { mutableStateOf(prefs.getString("selected:playlists-remote", "NAME") ?: "NAME") }
+    var descending by rememberSaveable { mutableStateOf(prefs.getBoolean("direction:playlists-remote", false)) }
+    val metadataById = remember(metadata) { metadata.associateBy { it.playlistId } }
+    val displayed = remember(playlists, metadataById, sort, descending) {
+        val sorted = when (sort) {
+            "PLATFORM" -> playlists.sortedBy { metadataById[it.playlistId]?.provider?.name.orEmpty() }
+            "SYNC_STATUS" -> playlists.sortedBy { metadataById[it.playlistId]?.dynamicSyncEnabled == true }
+            "RECENT" -> playlists.sortedBy { metadataById[it.playlistId]?.updatedAt ?: 0L }
+            "TRACK_COUNT" -> playlists.sortedBy { it.trackCount }
+            else -> playlists.sortedBy { it.name.lowercase() }
+        }
+        if (descending) sorted.reversed() else sorted
+    }
     val preview by viewModel.preview.collectWhileStarted(PlaylistPreviewState())
     val message by viewModel.message.collectWhileStarted(null)
     var showImport by rememberSaveable { mutableStateOf(false) }
@@ -80,7 +108,8 @@ internal fun RemotePlaylistSection(
         selection = emptyList()
     }
 
-    BackHandler(enabled = selectionMode && !showImport && !showDeleteConfirmation, onBack = ::endSelection)
+    BackHandler(enabled = active && selectionMode && !showImport && !showDeleteConfirmation, onBack = ::endSelection)
+    LaunchedEffect(active) { if (!active) endSelection() }
     LaunchedEffect(message) {
         val current = message ?: return@LaunchedEffect
         snackbarHost.showSnackbar(current)
@@ -123,24 +152,47 @@ internal fun RemotePlaylistSection(
                 }
             }
 
+            SortChipBar(
+                sectionKey = "playlists-remote",
+                options = listOf("NAME" to "Name", "PLATFORM" to "Platform", "SYNC_STATUS" to "Sync status", "RECENT" to "Recent", "TRACK_COUNT" to "Song count"),
+                selectedKey = sort, descending = descending, onSelect = { sort = it },
+                onToggleDirection = { descending = !descending; prefs.edit().putBoolean("direction:playlists-remote", descending).apply() },
+            )
             if (playlists.isEmpty()) {
                 Text("No remote playlists yet", Modifier.padding(24.dp), style = MaterialTheme.typography.bodyMedium)
             } else {
-                LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
-                    items(playlists, key = { it.playlistId }) { playlist ->
+                LazyVerticalGrid(columns = if (grid) GridCells.Adaptive(156.dp) else GridCells.Fixed(1), contentPadding = PaddingValues(bottom = 16.dp)) {
+                    items(displayed, key = { it.playlistId }) { playlist ->
                         val selected = playlist.playlistId in selection
                         val toggle = {
                             selection = if (selected) selection - playlist.playlistId else selection + playlist.playlistId
                         }
                         val selectionControl: (@Composable () -> Unit)? = if (selectionMode) {
                             { Checkbox(checked = selected, onCheckedChange = null) }
-                        } else null
+                        } else {
+                            val meta = metadataById[playlist.playlistId]
+                            {
+                                var menu by remember { mutableStateOf(false) }
+                                Box {
+                                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Actions for ${playlist.name}") }
+                                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                        DropdownMenuItem(text = { Text("Open playlist") }, onClick = { menu = false; onPlaylistClick(playlist.playlistId) })
+                                        DropdownMenuItem(text = { Text("Sync now") }, enabled = meta?.dynamicSyncEnabled == true && playlist.playlistId !in syncing, onClick = { menu = false; viewModel.syncPlaylist(playlist.playlistId) })
+                                        DropdownMenuItem(text = { Text(if (meta?.dynamicSyncEnabled == true) "Disable dynamic sync" else "Enable dynamic sync") }, enabled = meta != null && playlist.playlistId !in syncing, onClick = { menu = false; meta?.let { viewModel.setDynamicSync(playlist.playlistId, !it.dynamicSyncEnabled) } })
+                                        DropdownMenuItem(text = { Text("Delete playlist") }, onClick = { menu = false; selection = listOf(playlist.playlistId); selectionMode = true; showDeleteConfirmation = true })
+                                    }
+                                }
+                            }
+                        }
                         PlaylistSummaryRow(
                             name = playlist.name,
                             trackCount = playlist.trackCount,
                             onClick = { if (selectionMode) toggle() else onPlaylistClick(playlist.playlistId) },
                             selected = if (selectionMode) selected else null,
                             trailingContent = selectionControl,
+                            artwork = artwork[playlist.playlistId].orEmpty(),
+                            grid = grid,
+                            onLongPress = { selectionMode = true; if (playlist.playlistId !in selection) selection = selection + playlist.playlistId },
                         )
                     }
                 }

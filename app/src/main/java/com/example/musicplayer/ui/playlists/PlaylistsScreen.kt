@@ -2,6 +2,17 @@ package com.example.musicplayer.ui.playlists
 
 // Context: Ordinary playlist overview and creation interactions.
 
+import kotlinx.coroutines.launch
+import com.example.musicplayer.ui.components.SortChipBar
+import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.activity.compose.BackHandler
 import com.example.musicplayer.ui.components.collectWhileStarted
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -62,46 +73,49 @@ internal fun PlaylistsScreen(
     onRemotePlaylistClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var remoteSelected by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    val displayPreferences = remember(context) { context.getSharedPreferences("playlist_display_preferences", android.content.Context.MODE_PRIVATE) }
+    var grid by rememberSaveable { mutableStateOf(displayPreferences.getBoolean("grid", false)) }
+    val pagerState = rememberPagerState(pageCount = { 2 })
+    val scope = rememberCoroutineScope()
     val stateHolder = rememberSaveableStateHolder()
     val fontScale = LocalDensity.current.fontScale
     Column(modifier.fillMaxSize()) {
-        Text(
-            "Playlists",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-        )
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Playlists", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            TextButton(onClick = {
+                grid = !grid
+                displayPreferences.edit().putBoolean("grid", grid).apply()
+            }) { Text(if (grid) "List view" else "Grid view") }
+        }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             if (maxWidth >= (600 * fontScale.coerceAtLeast(1f)).dp) {
                 Row(Modifier.fillMaxSize()) {
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         SectionTitle("Local")
                         stateHolder.SaveableStateProvider("local") {
-                            LocalPlaylistSection(viewModel, onPlaylistClick, Modifier.weight(1f))
+                            LocalPlaylistSection(viewModel, onPlaylistClick, Modifier.weight(1f), grid = grid)
                         }
                     }
                     VerticalDivider()
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         SectionTitle("Remote")
                         stateHolder.SaveableStateProvider("remote") {
-                            RemotePlaylistSection(remoteViewModel, onRemotePlaylistClick, Modifier.weight(1f))
+                            RemotePlaylistSection(remoteViewModel, onRemotePlaylistClick, Modifier.weight(1f), grid = grid)
                         }
                     }
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
-                    PrimaryTabRow(selectedTabIndex = if (remoteSelected) 1 else 0) {
-                        Tab(selected = !remoteSelected, onClick = { remoteSelected = false }, text = { Text("Local") })
-                        Tab(selected = remoteSelected, onClick = { remoteSelected = true }, text = { Text("Remote") })
+                    BackHandler(enabled = pagerState.currentPage == 1) { scope.launch { pagerState.animateScrollToPage(0) } }
+                    PrimaryTabRow(selectedTabIndex = pagerState.currentPage) {
+                        Tab(selected = pagerState.currentPage == 0, onClick = { scope.launch { pagerState.animateScrollToPage(0) } }, text = { Text("Local") })
+                        Tab(selected = pagerState.currentPage == 1, onClick = { scope.launch { pagerState.animateScrollToPage(1) } }, text = { Text("Remote") })
                     }
-                    if (remoteSelected) {
-                        stateHolder.SaveableStateProvider("remote") {
-                            RemotePlaylistSection(remoteViewModel, onRemotePlaylistClick, Modifier.weight(1f))
-                        }
-                    } else {
-                        stateHolder.SaveableStateProvider("local") {
-                            LocalPlaylistSection(viewModel, onPlaylistClick, Modifier.weight(1f))
+                    HorizontalPager(state = pagerState, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
+                        stateHolder.SaveableStateProvider(if (page == 0) "local" else "remote") {
+                            if (page == 0) LocalPlaylistSection(viewModel, onPlaylistClick, Modifier.fillMaxSize(), grid = grid, active = pagerState.currentPage == 0)
+                            else RemotePlaylistSection(remoteViewModel, onRemotePlaylistClick, Modifier.fillMaxSize(), grid = grid, active = pagerState.currentPage == 1)
                         }
                     }
                 }
@@ -121,9 +135,24 @@ private fun LocalPlaylistSection(
     viewModel: PlaylistViewModel,
     onPlaylistClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    grid: Boolean = false,
+    active: Boolean = true,
 ) {
     val playlists by viewModel.playlists.collectWhileStarted(emptyList())
     val message by viewModel.message.collectWhileStarted(null)
+    val artwork by viewModel.playlistArtwork.collectWhileStarted(emptyMap())
+    val prefs = LocalContext.current.getSharedPreferences("section_sort_preferences", android.content.Context.MODE_PRIVATE)
+    var sort by rememberSaveable { mutableStateOf(prefs.getString("selected:playlists-local", "NAME") ?: "NAME") }
+    var descending by rememberSaveable { mutableStateOf(prefs.getBoolean("direction:playlists-local", false)) }
+    val displayed = remember(playlists, sort, descending) { sortLocalPlaylists(playlists, sort, descending) }
+    var selecting by rememberSaveable { mutableStateOf(false) }
+    var selection by rememberSaveable { mutableStateOf<List<Long>>(emptyList()) }
+    var deleteIds by rememberSaveable { mutableStateOf<List<Long>>(emptyList()) }
+    fun clearSelection() { selecting = false; selection = emptyList() }
+    fun toggle(id: Long) { selection = if (id in selection) selection - id else selection + id }
+    BackHandler(enabled = active && selecting && deleteIds.isEmpty()) { clearSelection() }
+    LaunchedEffect(active) { if (!active) clearSelection() }
+    LaunchedEffect(playlists) { selection = selection.filter { id -> playlists.any { it.playlistId == id } } }
     val isRefreshing by viewModel.isRefreshing.collectWhileStarted(false)
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -142,30 +171,51 @@ private fun LocalPlaylistSection(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = { showCreateDialog = true }) {
-                    Icon(Icons.Rounded.Add, contentDescription = null)
-                    Text("Create playlist")
+                if (selecting) {
+                    TextButton(onClick = ::clearSelection) { Text("Close") }
+                    TextButton(onClick = { selection = if (selection.size == playlists.size) emptyList() else playlists.map { it.playlistId } }) {
+                        Text(if (selection.size == playlists.size) "Clear all" else "Select all")
+                    }
+                    Spacer(Modifier.weight(1f))
+                    IconButton(enabled = selection.isNotEmpty(), onClick = { deleteIds = selection }) { Icon(Icons.Rounded.Delete, "Delete selected playlists") }
+                } else {
+                    if (playlists.isNotEmpty()) TextButton(onClick = { selecting = true }) { Text("Select") }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { showCreateDialog = true }) {
+                        Icon(Icons.Rounded.Add, contentDescription = null)
+                        Text("Create playlist")
+                    }
                 }
             }
+            SortChipBar(
+                sectionKey = "playlists-local",
+                options = listOf("NAME" to "Name", "TRACK_COUNT" to "Song count", "RECENT" to "Recent", "LAST_MODIFIED" to "Last modified"),
+                selectedKey = sort, descending = descending, onSelect = { sort = it },
+                onToggleDirection = { descending = !descending; prefs.edit().putBoolean("direction:playlists-local", descending).apply() },
+            )
             PullToRefreshBox(
                 isRefreshing = isRefreshing,
                 onRefresh = viewModel::refreshPlaylists,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                LazyColumn(contentPadding = PaddingValues(bottom = 16.dp), modifier = Modifier.fillMaxSize()) {
+                LazyVerticalGrid(columns = if (grid) GridCells.Adaptive(156.dp) else GridCells.Fixed(1), contentPadding = PaddingValues(bottom = 16.dp), modifier = Modifier.fillMaxSize()) {
                     if (playlists.isEmpty()) {
                         item { Text("No local playlists yet", Modifier.padding(24.dp), style = MaterialTheme.typography.bodyMedium) }
                     }
-                    items(playlists, key = { it.playlistId }) { playlist ->
+                    items(displayed, key = { it.playlistId }) { playlist ->
                         PlaylistSummaryRow(
                             name = playlist.name,
                             trackCount = playlist.trackCount,
-                            onClick = { onPlaylistClick(playlist.playlistId) },
+                            artwork = artwork[playlist.playlistId].orEmpty(),
+                            grid = grid,
+                            onClick = { if (selecting) toggle(playlist.playlistId) else onPlaylistClick(playlist.playlistId) },
+                            onLongPress = { selecting = true; if (playlist.playlistId !in selection) selection = selection + playlist.playlistId },
+                            selected = if (selecting) playlist.playlistId in selection else null,
                             trailingContent = {
-                                LocalPlaylistMenu(
+                                if (selecting) Checkbox(checked = playlist.playlistId in selection, onCheckedChange = null)
+                                else LocalPlaylistMenu(
                                     onRename = { renameId = playlist.playlistId },
-                                    onDelete = { viewModel.deletePlaylist(playlist.playlistId) },
+                                    onDelete = { deleteIds = listOf(playlist.playlistId) },
                                 )
                             },
                         )
@@ -173,6 +223,16 @@ private fun LocalPlaylistSection(
                 }
             }
         }
+    }
+
+    if (deleteIds.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { deleteIds = emptyList() },
+            title = { Text("Delete ${deleteIds.size} playlist(s)?") },
+            text = { Text("Only the playlists and their memberships are removed. Your audio and video files are kept.") },
+            confirmButton = { TextButton(onClick = { viewModel.deletePlaylists(deleteIds); deleteIds = emptyList(); clearSelection() }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { deleteIds = emptyList() }) { Text("Cancel") } },
+        )
     }
 
     if (showCreateDialog) {
