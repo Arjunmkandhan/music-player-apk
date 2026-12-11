@@ -2,6 +2,7 @@ package com.example.musicplayer.ui.dynamicplaylists
 
 // Context: Compose interaction coverage for remote playlist screens.
 
+import com.example.musicplayer.writeRemoteAudioFixture
 import android.content.Context
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material3.TextButton
@@ -166,9 +167,9 @@ class DynamicPlaylistsScreenTest {
     }
 
     private suspend fun insertFixtureMedia(title: String): Long {
-        val file = File.createTempFile("remote-detail-", ".mp3", context.cacheDir)
+        val file = File.createTempFile("remote-detail-", ".m4a", context.cacheDir)
         fixtureFiles += file
-        file.writeBytes(byteArrayOf(1, 2, 3))
+        file.writeRemoteAudioFixture()
         return database.mediaDao().upsert(
             MediaItemEntity(
                 filePath = file.absolutePath, folderPath = context.cacheDir.absolutePath,

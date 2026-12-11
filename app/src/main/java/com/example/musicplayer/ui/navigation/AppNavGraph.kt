@@ -21,9 +21,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -117,7 +121,12 @@ internal fun AppNavGraph(
         navController.navigate(ROUTE_LOCAL_VIDEO) { launchSingleTop = true }
     }
 
+    val playbackMessages = remember { SnackbarHostState() }
+    LaunchedEffect(playerController) {
+        playerController.playbackErrors.collectLatest { playbackMessages.showSnackbar(it) }
+    }
     Scaffold(
+        snackbarHost = { SnackbarHost(playbackMessages) },
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {

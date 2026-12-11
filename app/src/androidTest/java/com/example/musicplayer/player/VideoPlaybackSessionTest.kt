@@ -37,7 +37,7 @@ class VideoPlaybackSessionTest {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
         }
-        val clip = File.createTempFile("video-session-", ".mp4", context.cacheDir)
+        val clip = File.createTempFile("video #1 at 100%25-", ".mp4", context.cacheDir)
         try {
             instrumentation.context.assets.open("video-session-fixture.mp4").use { input ->
                 clip.outputStream().use { output -> input.copyTo(output) }

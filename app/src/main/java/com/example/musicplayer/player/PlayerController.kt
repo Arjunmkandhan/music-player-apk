@@ -5,11 +5,13 @@ package com.example.musicplayer.player
 import android.content.ComponentName
 import android.content.Context
 import android.app.Application
+import android.net.Uri
 import android.os.Bundle
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -53,6 +55,8 @@ class PlayerController(context: Context) : AutoCloseable {
     private val _playbackStarted = MutableSharedFlow<MediaItemModel>(extraBufferCapacity = 32, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     /** Emits meaningful item transitions only, not progress polling updates. */
     val playbackStarted: SharedFlow<MediaItemModel> = _playbackStarted
+    private val _playbackErrors = MutableSharedFlow<String>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    internal val playbackErrors: SharedFlow<String> = _playbackErrors
     private val _isPlaying = MutableStateFlow(false)
     val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
     private val _currentPositionMs = MutableStateFlow(0L)
@@ -327,6 +331,17 @@ class PlayerController(context: Context) : AutoCloseable {
             publishState()
         }
 
+        override fun onPlayerError(error: PlaybackException) {
+            val title = controller?.currentMediaItem?.mediaMetadata?.title ?: "this track"
+            val reason = when (error.errorCode) {
+                PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> "The file is missing."
+                PlaybackException.ERROR_CODE_IO_NO_PERMISSION -> "Check the app’s storage permission."
+                PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED -> "This device cannot decode the format."
+                else -> "Player error ${error.errorCode}."
+            }
+            _playbackErrors.tryEmit("Couldn’t play $title. $reason")
+        }
+
         override fun onEvents(player: Player, events: Player.Events) = publishState()
     }
 
@@ -381,7 +396,7 @@ class PlayerController(context: Context) : AutoCloseable {
         }
         return MediaItem.Builder()
             .setMediaId(id.toString())
-            .setUri(filePath)
+            .setUri(Uri.fromFile(File(filePath)))
             .setMediaMetadata(
                 MediaMetadata.Builder()
                     .setTitle(title)

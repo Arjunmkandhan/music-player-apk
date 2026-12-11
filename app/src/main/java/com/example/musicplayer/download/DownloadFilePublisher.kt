@@ -94,6 +94,7 @@ internal object DownloadFilePublisher {
         identityKey: String? = null,
         requireSupportedExtension: Boolean = false,
         expectedLength: Long? = null,
+        validateMedia: ((File) -> Boolean)? = null,
     ): File = synchronized(publishLock) {
         val targetDirectory = directory.canonicalFile
         if (!targetDirectory.isDirectory) {
@@ -108,7 +109,7 @@ internal object DownloadFilePublisher {
         // A previous attempt may have published the file and crashed before Room registration.
         // Reuse that exact non-empty output rather than creating a second copy on retry.
         if (identityKey != null) {
-            validExistingOutput(destination, targetDirectory, expectedLength)?.let { return@synchronized it }
+            validExistingOutput(destination, targetDirectory, expectedLength, validateMedia)?.let { return@synchronized it }
         }
 
         if (!tempFile.isFile || tempFile.length() <= 0L) {
@@ -121,8 +122,14 @@ internal object DownloadFilePublisher {
             throw IOException("Temporary media must be in the destination directory")
         }
 
+        if (validateMedia != null && !validateMedia(tempFile)) {
+            throw IOException("Downloaded file contains no readable audio. Retry the track.")
+        }
+        // On Android a same-directory rename atomically replaces a bad managed output.
+        // Leave it in place until the replacement has passed validation.
+        val repairManagedOutput = identityKey != null && validateMedia != null
         var suffix = 1
-        while (destination.exists()) {
+        while (!repairManagedOutput && destination.exists()) {
             destination = File(targetDirectory, "${safeBaseName}_$suffix.$safeExtension")
             suffix++
         }
@@ -132,10 +139,13 @@ internal object DownloadFilePublisher {
         destination
     }
 
-    fun findPublishedBatchFile(directory: File, baseName: String, extension: String, identityKey: String): File? {
+    fun findPublishedBatchFile(
+        directory: File, baseName: String, extension: String, identityKey: String,
+        validateMedia: ((File) -> Boolean)? = null,
+    ): File? {
         val target = directory.canonicalFile
         val output = batchOutput(target, sanitizeFileName(baseName), normalizeExtension(extension, true), identityKey)
-        return validExistingOutput(output, target, null)
+        return validExistingOutput(output, target, null, validateMedia)
     }
 
     private fun batchOutput(directory: File, baseName: String, extension: String, identityKey: String): File {
@@ -144,11 +154,15 @@ internal object DownloadFilePublisher {
         return File(directory, "$baseName-$suffix.$extension")
     }
 
-    private fun validExistingOutput(output: File, directory: File, expectedLength: Long?): File? {
+    private fun validExistingOutput(
+        output: File, directory: File, expectedLength: Long?, validateMedia: ((File) -> Boolean)?,
+    ): File? {
         if (!output.exists()) return null
-        if (!output.isFile || !output.canRead() || output.length() <= 0 || output.canonicalFile.parentFile != directory) {
+        if (!output.isFile || !output.canRead() || output.canonicalFile.parentFile != directory) {
             throw IOException("Existing batch output is not a valid media file inside the playlist folder")
         }
+        if (validateMedia != null && !validateMedia(output)) return null
+        if (output.length() <= 0) throw IOException("Existing batch output is empty")
         if (expectedLength != null && output.length() != expectedLength) {
             throw IOException("Existing batch output length does not match the expected output")
         }

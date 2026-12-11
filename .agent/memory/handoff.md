@@ -1,6 +1,7 @@
 # Handoff
-- Goal: ship VLC-style video controls on the existing Media3 session and run the complete branch CI.
-- Completed: tasks 1–5 implemented for the capabilities listed in TASKS.md. Browse and playlist saving reuse PlaylistPicker. LocalVideoScreen coordinates video playback, video UI modules handle controls and device tools, and VideoPlaybackFeatures owns service-side operations.
-- Constraints: preserve Room schemas, startup behavior, shared-storage permissions, the single playback queue, and existing download contracts.
-- Open checks: consult Android CI for the final commit. Check PiP, capture, touch gestures, rotation, and output effects on physical devices. TASKS.md lists remaining feature parity gaps.
-- Verification entry points: VideoControlsTest, VideoPlaybackSessionTest, and the existing Android CI workflow.
+
+- Goal: five remote playlist and video UI improvements on `work/remote-playlists-and-browse`. Scope and acceptance checks are in the final section of TASKS.md.
+- Implemented task 1: batch downloads request direct files, validate local audio before reuse and publication, and can replace invalid legacy outputs on retry. The player encodes file paths and reports playback errors.
+- Local verification: the JVM suite passed 141 tests. The debug app and instrumentation APKs built. Runtime acceptance for manually matched Spotify and existing YouTube downloads needs an Android device.
+- Keep the existing Room schema, explicit sync and selected-match retry behavior. Hosted CI is deferred at the user's request.
+- Next: task 2. Trace byte counts from BatchMediaTransfer through PlaylistBatchWorker into the remote download and detail screens. Exercise concurrent downloads and unknown content length.

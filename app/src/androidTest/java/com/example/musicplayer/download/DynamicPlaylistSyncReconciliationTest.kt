@@ -2,6 +2,7 @@ package com.example.musicplayer.download
 
 // Context: Verifies explicit remote manifest reconciliation.
 
+import com.example.musicplayer.writeRemoteAudioFixture
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -74,8 +75,8 @@ class DynamicPlaylistSyncReconciliationTest {
                 lastSuccessfulSyncAt = null,
             ),
         )
-        val retainedFile = File(context.cacheDir, "retained-$now.mp3").apply {
-            writeBytes(byteArrayOf(1, 2, 3))
+        val retainedFile = File(context.cacheDir, "retained-$now.m4a").apply {
+            writeRemoteAudioFixture()
         }
         val retainedMediaId = database.mediaDao().upsert(
             MediaItemEntity(

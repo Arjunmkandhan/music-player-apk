@@ -239,9 +239,9 @@ class PlaylistBatchWorker(
         try {
             ensureJobActive(job.jobId)
             // A previous process may have published the file and died before the Room transaction.
-            val existingPath = item.outputPath?.let { File(it) }?.takeIf { it.isFile && it.length() > 0L }
+            val existingPath = item.outputPath?.let { File(it) }?.takeIf(BatchAudioFile::hasAudio)
                 ?: entry.mediaId?.let { database.mediaDao().findById(it)?.filePath?.let { path -> File(path) } }
-                    ?.takeIf { it.isFile && it.length() > 0L }
+                    ?.takeIf(BatchAudioFile::hasAudio)
             if (existingPath != null) {
                 BatchMediaRegistrationRepository(database, StorageScanner(applicationContext))
                     .registerPublishedOutput(job.jobId, job.dynamicPlaylistId, entry.entryId, existingPath)
@@ -262,7 +262,7 @@ class PlaylistBatchWorker(
                     val streams = extractionMutex.withLock {
                         ensureJobActive(job.jobId)
                         checkProviderCooldown()
-                        youtube.getStreamOptions(sourceUrl).getOrElse { throw it }.streams
+                        youtube.getStreamOptions(sourceUrl, directFilesOnly = true).getOrElse { throw it }.streams
                     }
                     selectBatchStream(streams, format) ?: throw BatchFormatUnavailable()
                 },
@@ -441,7 +441,7 @@ class PlaylistBatchWorker(
         workId: String,
     ): File {
         val safeTitle = DownloadFilePublisher.sanitizeFileName(title)
-        DownloadFilePublisher.findPublishedBatchFile(directory, safeTitle, option.extension, identity)?.let { return it }
+        DownloadFilePublisher.findPublishedBatchFile(directory, safeTitle, option.extension, identity, BatchAudioFile::hasAudio)?.let { return it }
         if (option.kind == StreamKind.VIDEO_ONLY && !option.pairedAudioUrl.isNullOrBlank()) {
             val stagedFiles = mutableListOf<File>()
             fun stage(suffix: String): File =
@@ -457,7 +457,7 @@ class PlaylistBatchWorker(
                 }
                 return DownloadFilePublisher.publish(
                     muxTemp, directory, safeTitle, "mp4",
-                    identityKey = identity, requireSupportedExtension = true,
+                    identityKey = identity, requireSupportedExtension = true, validateMedia = BatchAudioFile::hasAudio,
                 )
             } finally {
                 stagedFiles.forEach { it.delete() }
@@ -474,6 +474,7 @@ class PlaylistBatchWorker(
                 option.extension,
                 identityKey = identity,
                 requireSupportedExtension = true,
+                validateMedia = BatchAudioFile::hasAudio,
             )
         } finally {
             temp.delete()

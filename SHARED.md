@@ -14,6 +14,6 @@
 
 | VLC-style video tasks 3–5 | Codex | Video route, video session actions and preferences, PiP, scoped tests and verification | IMPLEMENTED for supported capabilities. Implementation lock released. |
 
-| Remote playlist follow-up 1 | Codex GPT-6 | Remote batch transfer, local playback, recovery UI, focused tests and protocol docs | Claimed |
+| Remote playlist follow-up 1 | Codex GPT-6 | Remote batch transfer, local playback, recovery UI, focused tests and protocol docs | Implemented. Lock released. Device playback verification pending. |
 
 Claim an explicit path lock here before edits; one owner for memory. Do not change shared model, Room, playback or worker contracts without coordination and a breaking-change record. Original frozen contracts and lock history: docs/HISTORY.md. Current handoff: .agent/memory/handoff.md.

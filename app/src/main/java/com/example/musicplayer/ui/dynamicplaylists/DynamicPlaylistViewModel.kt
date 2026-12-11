@@ -14,6 +14,7 @@ import com.example.musicplayer.data.local.entity.BatchJobItemEntity
 import com.example.musicplayer.data.local.entity.BatchJobKind
 import com.example.musicplayer.data.local.entity.DynamicPlaylistEntity
 import com.example.musicplayer.data.local.entity.DynamicPlaylistEntryEntity
+import com.example.musicplayer.data.local.entity.MediaItemEntity
 import com.example.musicplayer.data.local.entity.toModel
 import com.example.musicplayer.data.source.NewPipePlaylistPageSource
 import com.example.musicplayer.data.source.NewPipePlaylistParser
@@ -29,7 +30,7 @@ import com.example.musicplayer.data.source.SourceUrlClassifier
 import com.example.musicplayer.data.source.playlistForImport
 import com.example.musicplayer.data.youtube.YouTubeMatchSnapshotCodec
 import com.example.musicplayer.download.BatchJobRepository
-import com.example.musicplayer.download.isReadableNonEmptyMediaFile
+import com.example.musicplayer.download.BatchAudioFile
 import com.example.musicplayer.download.DynamicPlaylistArchiveRepository
 import com.example.musicplayer.download.DynamicPlaylistArchiveStats
 import com.example.musicplayer.download.DynamicPlaylistIntegrityRepository
@@ -39,12 +40,14 @@ import com.example.musicplayer.download.DynamicPlaylistSyncPhase
 import com.example.musicplayer.download.DynamicPlaylistSyncResult
 import com.example.musicplayer.data.local.entity.BatchJobStatus
 import com.example.musicplayer.data.local.entity.BatchJobItemStatus
+import java.io.File
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -255,7 +258,8 @@ class DynamicPlaylistViewModel(
     }
 
     fun observeMediaById(playlistId: Long) = database.dynamicPlaylistDao().observeActiveMedia(playlistId)
-        .map { items -> items.associate { it.id to it.toModel() } }
+        .map { items -> items.playableById() }
+        .flowOn(Dispatchers.IO)
 
     fun syncPlaylist(playlistId: Long) {
         if (playlistId in _syncingPlaylistIds.value) return
@@ -351,13 +355,14 @@ class DynamicPlaylistViewModel(
         displayedEntries: List<DynamicPlaylistEntryEntity>,
         startEntryId: Long? = null,
     ): DynamicPlaylistPlaybackQueue = withContext(Dispatchers.IO) {
-        val mediaById = database.dynamicPlaylistDao().getPlayableMedia(playlistId)
-            .asSequence()
-            .distinctBy { it.id }
-            .filter { isReadableNonEmptyMediaFile(it.filePath) }
-            .associate { it.id to it.toModel() }
+        val mediaById = database.dynamicPlaylistDao().getPlayableMedia(playlistId).playableById()
         buildDynamicPlaylistPlaybackQueue(displayedEntries, mediaById, startEntryId)
     }
+
+    private fun List<MediaItemEntity>.playableById() = asSequence()
+        .distinctBy { it.id }
+        .filter { BatchAudioFile.hasAudio(File(it.filePath)) }
+        .associate { it.id to it.toModel() }
 
     fun retryItem(jobId: String, entryId: Long) {
         viewModelScope.launch {

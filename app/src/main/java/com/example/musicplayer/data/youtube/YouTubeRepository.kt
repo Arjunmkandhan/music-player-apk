@@ -10,6 +10,8 @@ import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.stream.AudioStream
+import org.schabi.newpipe.extractor.stream.DeliveryMethod
+import org.schabi.newpipe.extractor.stream.Stream
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.VideoStream
@@ -71,7 +73,7 @@ class YouTubeRepository {
      * automatically paired with the highest-bitrate M4A audio URL so [NativeMediaMuxer] can
      * produce a standalone MP4 file without re-encoding.
      */
-    suspend fun getStreamOptions(videoUrl: String): Result<YouTubeStreamBundle> =
+    suspend fun getStreamOptions(videoUrl: String, directFilesOnly: Boolean = false): Result<YouTubeStreamBundle> =
         withContext(Dispatchers.IO) {
             runCatching {
                 ensureNewPipeInitialized()
@@ -87,8 +89,11 @@ class YouTubeRepository {
                     thumbnailUrl = bestThumbnailUrl(info.thumbnails),
                 )
 
+                fun isAvailable(stream: Stream) = stream.isUrl && stream.content.isNotBlank() &&
+                    (!directFilesOnly || stream.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP)
+
                 val audioStreams = info.audioStreams
-                    .filter { it.isUrl && it.content.isNotBlank() }
+                    .filter(::isAvailable)
                     .sortedByDescending { it.averageBitrate }
 
                 // MP4 muxing requires a compatible AAC/M4A audio track. Never pair a WebM/Opus
@@ -101,7 +106,7 @@ class YouTubeRepository {
 
                 // 1. Muxed streams (typically <= 360p MP4 with audio already embedded).
                 info.videoStreams
-                    .filter { it.isUrl && it.content.isNotBlank() }
+                    .filter(::isAvailable)
                     .sortedByDescending { it.height }
                     .forEachIndexed { index, stream ->
                         val ext = stream.format?.suffix ?: "mp4"
@@ -121,7 +126,7 @@ class YouTubeRepository {
 
                 // 2. Adaptive video-only streams — pick best MP4/H.264-compatible stream per resolution.
                 val bestByResolution = info.videoOnlyStreams
-                    .filter { it.isUrl && it.content.isNotBlank() }
+                    .filter(::isAvailable)
                     .groupBy { it.height }
                     .toSortedMap(compareByDescending { it })
 

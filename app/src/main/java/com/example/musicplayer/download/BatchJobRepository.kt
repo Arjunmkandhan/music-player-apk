@@ -537,7 +537,7 @@ class BatchJobRepository(
     private suspend fun isMediaStillValid(mediaId: Long?): Boolean {
         if (mediaId == null) return false
         val media = database.mediaDao().findById(mediaId) ?: return false
-        return isReadableNonEmptyMediaFile(media.filePath)
+        return BatchAudioFile.hasAudio(File(media.filePath))
     }
 
     private fun validateSyncManifest(manifest: PlaylistManifest) {

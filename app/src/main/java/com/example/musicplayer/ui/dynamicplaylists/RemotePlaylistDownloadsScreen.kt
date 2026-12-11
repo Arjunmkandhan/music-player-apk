@@ -114,7 +114,10 @@ fun RemotePlaylistDownloadsScreen(
                         .collectAsState(initial = PlaylistJobDetailState())
                     val entryIds = detail.entries.map { it.entryId }.toSet()
                     val jobItems = detail.itemsNewestFirst.distinctBy { it.entryId }.filter { it.entryId in entryIds }
-                    val completed = detail.entries.count { it.mediaId != null }
+                    val playable by remember(viewModel, playlist.playlistId) {
+                        viewModel.observeMediaById(playlist.playlistId)
+                    }.collectAsState(initial = emptyMap())
+                    val completed = detail.entries.count { it.mediaId in playable }
                     val failed = jobItems.count { it.status == BatchJobItemStatus.FAILED }
                     val awaitingSelection = jobItems.count {
                         it.status == BatchJobItemStatus.AWAITING_SELECTION

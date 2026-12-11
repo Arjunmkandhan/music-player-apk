@@ -371,7 +371,7 @@ private fun RemoteTrackRow(
 private fun trackDownloadStatus(playable: Boolean, item: BatchJobItemEntity?): String? = when {
     playable -> null
     item == null -> "Ready to download"
-    item.status == BatchJobItemStatus.SUCCEEDED -> "Downloaded file missing"
+    item.status == BatchJobItemStatus.SUCCEEDED -> "Local audio unavailable"
     else -> item.status.displayName()
 }
 
@@ -406,7 +406,7 @@ private fun RemoteTrackDialog(
                 Button(enabled = canQueue, onClick = {
                     onClose()
                     viewModel.downloadMissingTracks(entry.playlistId, entry.entryId)
-                }) { Text("Download track") }
+                }) { Text(if (item?.status == BatchJobItemStatus.SUCCEEDED) "Download again" else "Download track") }
             else -> Unit
         }
     }

@@ -29,8 +29,8 @@ class BatchMediaRegistrationRepository(
         entryId: Long,
         file: File,
     ): MediaItemModel = withContext(Dispatchers.IO) {
-        if (!file.isFile || !file.canRead() || file.length() <= 0L) {
-            throw IOException("Published batch media is missing, unreadable, or empty")
+        if (!BatchAudioFile.hasAudio(file)) {
+            throw IOException("Published file has no readable audio. Retry the track.")
         }
         val mediaType = storageScanner.mediaTypeFor(file)
             ?: throw IOException("Published file has an unsupported media extension")

@@ -55,3 +55,9 @@ Earlier chronological entries are unchanged in Git at ea0da78dd9c2c1ebe9869b21f0
 - Branch `work/remote-playlists-and-browse`, combined implementation after `de7a1ec`. Added immersive video controls, track and subtitle tools, switchable playback modes, device outputs supported by the current engine, and focused coverage.
 - Local debug and instrumentation APKs built and 140 JVM tests passed. The pushed commit runs the full Android CI workflow. The test fixture contains a generated eight-second MP4 with audio and video.
 - See TASKS.md for capability limits and per-device checks.
+
+## 2026-12-11 IST | Codex GPT-6 | Remote playlist follow-up task 1
+
+- Branch `work/remote-playlists-and-browse`, implementation following plan commit `c462cc3`. Changes cover the batch worker, publisher, registration, remote UI, Media3 file URIs, and playback error feedback.
+- `python3 scripts/context_map.py --check` and `git diff --cached --check` passed. Local Gradle 9.5.0 passed `:app:testDebugUnitTest :app:assembleDebugAndroidTest :app:assembleDebug :app:lintDebug` with 141 JVM tests and 0 lint errors (64 warnings). The initial Gradle daemon exited during dexing. A single-worker rerun completed.
+- Hosted CI skipped by request. No device was connected for the Spotify offline playback regression. Task 2 is per-track live download progress.

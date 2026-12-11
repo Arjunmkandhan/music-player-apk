@@ -7,7 +7,7 @@
 - File traversal, metadata extraction, Room/network/mux work off Main; preserve cancellation and service lifecycle.
 - Room v3 additive migration adds playback_history; preserve snapshots 1–3 and migration tests. Never destructive fallback.
 - Playlist reorder must be a complete unique permutation; membership removal must not delete media.
-- Separate single-download and batch paths; stage downloads before publishing; do not expose partial files.
+- Remote batch transfers use direct-file streams. BatchAudioFile checks for an audio sample before publication, reuse and playback. Single downloads have a separate path.
 - Remote import is public/zero-login, no cookies/credentials; max 100 occurrences. Incomplete manifests only add/reactivate, never archive absent tracks or advance full-sync timestamp.
 - Only explicit full-manifest reconciliation advances the remote sync timestamp. Worker completion records transfer status.
 - Ordered/custom/metadata display, explicit Sync, Archive/Purge are separate; no background remote polling; no destructive purge without confirmation.
