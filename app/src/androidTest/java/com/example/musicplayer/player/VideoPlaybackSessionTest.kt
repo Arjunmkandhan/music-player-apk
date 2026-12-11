@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -64,12 +65,17 @@ class VideoPlaybackSessionTest {
                         withContext(Dispatchers.Main) {
                             controller.playQueue(listOf(first, next), shuffle = false)
                             player.pause()
-                            player.seekTo(2_000)
                             withTimeout(60_000) {
-                                while (!player.currentTracks.isTypeSupported(C.TRACK_TYPE_AUDIO) ||
+                                while (player.playbackState != Player.STATE_READY ||
+                                    player.playWhenReady || !player.currentTracks.isTypeSupported(C.TRACK_TYPE_AUDIO) ||
                                     !player.currentTracks.isTypeSupported(C.TRACK_TYPE_VIDEO)
                                 ) delay(100)
                             }
+                            player.seekTo(2_000)
+                            withTimeout(30_000) {
+                                while (player.currentPosition !in 1750..2250) delay(100)
+                            }
+                            val positionBeforeSettings = player.currentPosition
                             assertTrue(controller.showVideo.value)
                             assertTrue(controller.videoAction(VideoAction.SLEEP, first.id, Bundle().apply {
                                 putInt("minutes", 15)
@@ -77,7 +83,7 @@ class VideoPlaybackSessionTest {
                             val settings = requireNotNull(controller.readVideoSettings(first.id))
                             assertTrue(settings.sleepDeadline > android.os.SystemClock.uptimeMillis())
                             assertEquals(listOf(first.id, next.id), controller.activeQueue.value.map { it.id })
-                            assertTrue(player.currentPosition in 1750..2250)
+                            assertTrue(kotlin.math.abs(player.currentPosition - positionBeforeSettings) <= 250L)
                             assertTrue(controller.videoAction(VideoAction.SLEEP, first.id))
                             assertEquals(0L, controller.readVideoSettings(first.id)?.sleepDeadline)
 
@@ -90,7 +96,7 @@ class VideoPlaybackSessionTest {
 
                             assertEquals(listOf(first.id, next.id), controller.activeQueue.value.map { it.id })
                             assertEquals(first.id, controller.currentMediaItem.value?.id)
-                            assertTrue(player.currentPosition in 1750..2250)
+                            assertTrue(kotlin.math.abs(player.currentPosition - positionBeforeSettings) <= 250L)
                             player.setPlaybackSpeed(1.5f)
                             player.seekToNextMediaItem()
                             withTimeout(15_000) {

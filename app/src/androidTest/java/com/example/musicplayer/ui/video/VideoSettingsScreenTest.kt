@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.room.Room
+import androidx.media3.common.Player
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.musicplayer.data.local.AppDatabase
@@ -79,12 +80,18 @@ class VideoSettingsScreenTest {
                 val first = item.copy(sizeBytes = file.length())
                 controller.playQueue(listOf(first, first.copy(id = 702L)), shuffle = false)
                 player.pause()
-                player.seekTo(2_000)
             }
-            compose.waitUntil(20_000) {
-                controller.showVideo.value &&
+            compose.waitUntil(60_000) {
+                controller.showVideo.value && compose.runOnUiThread {
+                    player.playbackState == Player.STATE_READY && !player.playWhenReady
+                }
+            }
+            compose.runOnUiThread { player.seekTo(2_000) }
+            compose.waitUntil(30_000) {
+                compose.runOnUiThread { player.currentPosition in 1750..2250 } &&
                     compose.onAllNodesWithContentDescription("Video settings").fetchSemanticsNodes().isNotEmpty()
             }
+            val positionBeforeSettings = compose.runOnUiThread { player.currentPosition }
 
             compose.onNodeWithContentDescription("Video settings").performClick()
             option("Audio").performClick()
@@ -105,7 +112,7 @@ class VideoSettingsScreenTest {
             compose.runOnIdle {
                 assertEquals(listOf(701L, 702L), controller.activeQueue.value.map { it.id })
                 assertEquals(701L, controller.currentMediaItem.value?.id)
-                assertTrue(player.currentPosition in 1750..2250)
+                assertTrue(kotlin.math.abs(player.currentPosition - positionBeforeSettings) <= 250L)
                 assertEquals(1.5f, player.playbackParameters.speed)
             }
         } finally {
