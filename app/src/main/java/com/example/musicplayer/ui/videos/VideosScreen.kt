@@ -2,6 +2,7 @@ package com.example.musicplayer.ui.videos
 
 // Context: Local video list, search, selection and playback actions.
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -49,12 +50,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.musicplayer.data.local.entity.MediaItemModel
 import com.example.musicplayer.player.PlayerController
 import com.example.musicplayer.ui.songs.AddToPlaylistDialog
 import com.example.musicplayer.ui.songs.LibraryTracksList
+import com.example.musicplayer.ui.components.SortChipBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,11 +70,20 @@ fun VideosScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val currentPlaying by playerController.currentMediaItem.collectAsStateWithLifecycle()
     val isPlaying by playerController.isPlaying.collectAsStateWithLifecycle()
+    val sortPreferences = LocalContext.current.getSharedPreferences("section_sort_preferences", android.content.Context.MODE_PRIVATE)
+    LaunchedEffect(Unit) {
+        val savedDirection = sortPreferences.getBoolean("direction:videos", true)
+        if ((viewModel.uiState.value.sortDirection == VideoSortDirection.DESCENDING) != savedDirection) viewModel.toggleSortDirection()
+        sortPreferences.getString("selected:videos", null)?.let { key -> VideoSortOrder.entries.firstOrNull { it.name == key }?.let(viewModel::onSortOrderChange) }
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     var videoForPlaylistDialog by remember { mutableStateOf<MediaItemModel?>(null) }
     var isSelectionMode by remember { mutableStateOf(false) }
     var selectedVideoIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var showBulkPlaylistDialog by remember { mutableStateOf(false) }
+    BackHandler(enabled = isSelectionMode || state.searchQuery.isNotBlank()) {
+        if (isSelectionMode) { isSelectionMode = false; selectedVideoIds = emptySet() } else viewModel.onSearchQueryChange("")
+    }
     LaunchedEffect(state.videos) { selectedVideoIds = selectedVideoIds.intersect(state.videos.map { it.id }.toSet()) }
 
     LaunchedEffect(state.statusMessage) {
@@ -156,51 +168,34 @@ fun VideosScreen(
                     .padding(horizontal = 16.dp, vertical = 6.dp),
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                LazyRow(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(VideoSortOrder.entries) { order ->
-                        FilterChip(
-                            selected = state.sortOrder == order,
-                            onClick = { viewModel.onSortOrderChange(order) },
-                            label = { Text(order.label) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            ),
-                        )
-                    }
-                }
+            SortChipBar(
+                sectionKey = "videos",
+                options = VideoSortOrder.entries.map { it.name to it.label },
+                selectedKey = state.sortOrder.name,
+                descending = state.sortDirection == VideoSortDirection.DESCENDING,
+                onSelect = { key ->
+                    sortPreferences.edit().putString("selected:videos", key).apply()
+                    VideoSortOrder.entries.firstOrNull { it.name == key }?.let(viewModel::onSortOrderChange)
+                },
+                onToggleDirection = {
+                    if (state.sortOrder != VideoSortOrder.CUSTOM) viewModel.toggleSortDirection()
+                    sortPreferences.edit().putBoolean("direction:videos", state.sortDirection != VideoSortDirection.DESCENDING).apply()
+                },
+            )
 
-                IconButton(
-                    enabled = state.sortOrder != VideoSortOrder.CUSTOM,
-                    onClick = viewModel::toggleSortDirection,
-                    modifier = Modifier.padding(end = 8.dp),
-                ) {
-                    Icon(
-                        imageVector = if (state.sortDirection == VideoSortDirection.ASCENDING) {
-                            Icons.Rounded.ArrowUpward
-                        } else {
-                            Icons.Rounded.ArrowDownward
-                        },
-                        contentDescription = "Sort ${state.sortDirection.toggled().label.lowercase()}",
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                }
+            if (!isSelectionMode) {
+                TextButton(onClick = { isSelectionMode = true; selectedVideoIds = emptySet() }, modifier = Modifier.padding(horizontal = 16.dp)) { Text("Select") }
             }
-
-            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { isSelectionMode = !isSelectionMode; selectedVideoIds = emptySet() }) { Text(if (isSelectionMode) "Cancel selection" else "Select") }
-                if (isSelectionMode) {
-                    TextButton(onClick = { selectedVideoIds = if (selectedVideoIds.size == state.videos.size) emptySet() else state.videos.map { it.id }.toSet() }) { Text(if (selectedVideoIds.size == state.videos.size) "Deselect all" else "Select all") }
+            if (isSelectionMode) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = { isSelectionMode = false; selectedVideoIds = emptySet() }) { Text("Close") }
+                    Text("${selectedVideoIds.size} selected", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.weight(1f))
-                    TextButton(enabled = selectedVideoIds.isNotEmpty(), onClick = { showBulkPlaylistDialog = true }) { Text("Add (${selectedVideoIds.size}) to playlist") }
+                    TextButton(onClick = { selectedVideoIds = if (selectedVideoIds.size == state.videos.size) emptySet() else state.videos.map { it.id }.toSet() }) { Text(if (selectedVideoIds.size == state.videos.size) "Clear all" else "Select all") }
+                    TextButton(enabled = selectedVideoIds.isNotEmpty(), onClick = { showBulkPlaylistDialog = true }) { Text("Add to playlist") }
                 }
             }
             if (state.videos.isEmpty()) {
@@ -241,6 +236,7 @@ fun VideosScreen(
                     selectionMode = isSelectionMode,
                     selectedIds = selectedVideoIds,
                     onToggleSelection = { id -> selectedVideoIds = if (id in selectedVideoIds) selectedVideoIds - id else selectedVideoIds + id },
+                    onLongPressSelection = { id -> isSelectionMode = true; selectedVideoIds = selectedVideoIds + id },
                 )
             }
         }

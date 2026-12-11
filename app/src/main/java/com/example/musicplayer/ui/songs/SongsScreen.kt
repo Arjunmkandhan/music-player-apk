@@ -8,6 +8,13 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalContext
+import com.example.musicplayer.ui.components.SortChipBar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -95,12 +102,18 @@ fun SongsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val currentPlaying by playerController.currentMediaItem.collectAsStateWithLifecycle()
     val isPlaying by playerController.isPlaying.collectAsStateWithLifecycle()
+    val sortPreferences = LocalContext.current.getSharedPreferences("section_sort_preferences", android.content.Context.MODE_PRIVATE)
+    var descending by remember { mutableStateOf(sortPreferences.getBoolean("direction:songs", false)) }
+    val displayedSongs = remember(state.songs, descending) { if (descending) state.songs.reversed() else state.songs }
 
     val snackbarHostState = remember { SnackbarHostState() }
     var trackForPlaylistDialog by remember { mutableStateOf<MediaItemModel?>(null) }
     var isSelectionMode by remember { mutableStateOf(false) }
     var selectedTrackIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var showBulkPlaylistDialog by remember { mutableStateOf(false) }
+    BackHandler(enabled = isSelectionMode || state.searchQuery.isNotBlank()) {
+        if (isSelectionMode) { isSelectionMode = false; selectedTrackIds = emptySet() } else viewModel.onSearchQueryChange("")
+    }
     LaunchedEffect(state.songs) { selectedTrackIds = selectedTrackIds.intersect(state.songs.map { it.id }.toSet()) }
 
     LaunchedEffect(state.statusMessage) {
@@ -152,36 +165,38 @@ fun SongsScreen(
                     .padding(horizontal = 16.dp, vertical = 6.dp),
             )
 
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(SortOrder.entries) { order ->
-                    FilterChip(
-                        selected = state.sortOrder == order,
-                        onClick = { viewModel.onSortOrderChange(order) },
-                        label = { Text(order.label) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        ),
-                    )
-                }
-            }
+            SortChipBar(
+                sectionKey = "songs",
+                options = SortOrder.entries.map { it.name to it.label },
+                selectedKey = state.sortOrder.name,
+                descending = descending,
+                onSelect = { key -> SortOrder.entries.firstOrNull { it.name == key }?.let(viewModel::onSortOrderChange) },
+                onToggleDirection = {
+                    descending = !descending
+                    sortPreferences.edit().putBoolean("direction:songs", descending).apply()
+                },
+            )
 
-            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { isSelectionMode = !isSelectionMode; selectedTrackIds = emptySet() }) { Text(if (isSelectionMode) "Cancel selection" else "Select") }
-                if (isSelectionMode) {
-                    TextButton(onClick = { selectedTrackIds = if (selectedTrackIds.size == state.songs.size) emptySet() else state.songs.map { it.id }.toSet() }) { Text(if (selectedTrackIds.size == state.songs.size) "Deselect all" else "Select all") }
+            if (!isSelectionMode) {
+                TextButton(onClick = { isSelectionMode = true; selectedTrackIds = emptySet() }, modifier = Modifier.padding(horizontal = 16.dp)) { Text("Select") }
+            }
+            if (isSelectionMode) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = { isSelectionMode = false; selectedTrackIds = emptySet() }) { Text("Close") }
+                    Text("${selectedTrackIds.size} selected", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.weight(1f))
-                    TextButton(enabled = selectedTrackIds.isNotEmpty(), onClick = { showBulkPlaylistDialog = true }) { Text("Add (${selectedTrackIds.size}) to playlist") }
+                    TextButton(onClick = { selectedTrackIds = if (selectedTrackIds.size == state.songs.size) emptySet() else state.songs.map { it.id }.toSet() }) { Text(if (selectedTrackIds.size == state.songs.size) "Clear all" else "Select all") }
+                    TextButton(enabled = selectedTrackIds.isNotEmpty(), onClick = { showBulkPlaylistDialog = true }) { Text("Add to playlist") }
                 }
             }
             LibraryTracksList(
-                tracks = state.songs,
+                tracks = displayedSongs,
                 currentTrackId = currentPlaying?.id,
                 isPlaying = isPlaying,
-                onPlay = { track -> viewModel.playSong(track, state.songs) },
+                onPlay = { track -> viewModel.playSong(track, displayedSongs) },
                 onPlayNext = viewModel::playNext,
                 onAddToQueue = viewModel::addToQueue,
                 onAddToPlaylist = { track -> trackForPlaylistDialog = track },
@@ -190,6 +205,7 @@ fun SongsScreen(
                 selectionMode = isSelectionMode,
                 selectedIds = selectedTrackIds,
                 onToggleSelection = { id -> selectedTrackIds = if (id in selectedTrackIds) selectedTrackIds - id else selectedTrackIds + id },
+                onLongPressSelection = { id -> isSelectionMode = true; selectedTrackIds = selectedTrackIds + id },
             )
         }
 
@@ -283,6 +299,7 @@ fun LibraryTracksList(
     selectionMode: Boolean = false,
     selectedIds: Set<Long> = emptySet(),
     onToggleSelection: (Long) -> Unit = {},
+    onLongPressSelection: (Long) -> Unit = {},
 ) {
     if (tracks.isEmpty()) {
         EmptyLibraryPlaceholder(onScanRequested = onScanRequested)
@@ -314,6 +331,7 @@ fun LibraryTracksList(
                     selectionMode = selectionMode,
                     isSelected = track.id in selectedIds,
                     onToggleSelection = { onToggleSelection(track.id) },
+                    onLongPressSelection = { onLongPressSelection(track.id) },
                     customReorder = customReorder,
                     onMoveUp = { onMoveCustomItem(track.id, -1) },
                     onMoveDown = { onMoveCustomItem(track.id, 1) },
@@ -328,6 +346,7 @@ fun LibraryTracksList(
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun SongRow(
     track: MediaItemModel,
     isCurrent: Boolean,
@@ -339,11 +358,13 @@ private fun SongRow(
     selectionMode: Boolean = false,
     isSelected: Boolean = false,
     onToggleSelection: () -> Unit = {},
+    onLongPressSelection: () -> Unit = {},
     customReorder: Boolean = false,
     onMoveUp: () -> Unit = {},
     onMoveDown: () -> Unit = {},
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
 
     Row(
         modifier = Modifier
@@ -356,7 +377,10 @@ private fun SongRow(
                     MaterialTheme.colorScheme.surface.copy(alpha = 0.65f)
                 },
             )
-            .clickable(onClick = if (selectionMode) onToggleSelection else onClick)
+            .combinedClickable(
+                onClick = if (selectionMode) onToggleSelection else onClick,
+                onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onLongPressSelection() },
+            )
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -393,7 +417,11 @@ private fun SongRow(
                         color = MaterialTheme.colorScheme.secondaryContainer,
                     ) {
                         Text(
-                            text = "VIDEO",
+                            text = track.videoWidthPx?.takeIf { it > 0 }?.let { width ->
+                                track.videoHeightPx?.takeIf { it > 0 }?.let { height ->
+                                    "VIDEO • ${minOf(width, height)}p"
+                                }
+                            } ?: "VIDEO",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
@@ -479,12 +507,18 @@ private fun SongRow(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LibraryFoldersList(
     folders: List<FolderSummary>,
     onFolderClick: (String) -> Unit,
     onScanRequested: () -> Unit,
+    selectionMode: Boolean = false,
+    selectedPaths: Set<String> = emptySet(),
+    onToggleSelection: (String) -> Unit = {},
+    onLongPressSelection: (String) -> Unit = {},
 ) {
+    val haptic = LocalHapticFeedback.current
     if (folders.isEmpty()) {
         EmptyLibraryPlaceholder(onScanRequested = onScanRequested)
         return
@@ -501,14 +535,15 @@ fun LibraryFoldersList(
             contentType = { "folder" },
         ) { folder ->
             Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onFolderClick(folder.path) },
+                modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surface,
+                color = if (folder.path in selectedPaths) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp).combinedClickable(
+                        onClick = { if (selectionMode) onToggleSelection(folder.path) else onFolderClick(folder.path) },
+                        onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onLongPressSelection(folder.path) },
+                    ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
