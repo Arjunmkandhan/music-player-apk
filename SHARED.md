@@ -5,5 +5,21 @@
 | CONTEXT-01 | ChatGPT GPT-6.2 | agent memory/docs/mapping | IMPLEMENTED / VERIFICATION PENDING; implementation lock released |
 | QUALITY-01 | ChatGPT GPT-6.2 | MiniPlayerBar, strings, CI, quality docs | IMPLEMENTED / VERIFICATION PENDING |
 | LIB-01..09 | User device acceptance | library/playlist/player | LOCAL VERIFICATION PENDING; coordinate related changes |
+| Remote playlists and Browse preparation | Codex | TASKS.md, SHARED.md, LOGS.md, .agent/memory/handoff.md | PLAN READY; planning lock released |
+| Remote playlists and Browse phase 1 | Codex | Batch worker and repository, remote download UI, focused tests and workflow docs | IMPLEMENTED; implementation lock released; device checks pending |
+| Remote playlists and Browse phase 2 | Codex | Remote playlist detail, ordering, verification and workflow docs | IMPLEMENTED; implementation lock released; device checks pending |
+| Remote playlists and Browse phases 3–5 | Codex | Browse UI and storage, file mutations, local video, targeted tests and final CI | IMPLEMENTED; implementation lock released; device checks pending |
+| Startup crash | Codex | App startup wiring, Browse provider, launch tests, and verification docs | IMPLEMENTED; implementation lock released; runtime verification tracked in STARTUP-01 |
+| Browse playlists and video route tasks 1–2 | Codex | Browse selection, playlist picker and DAO, local video and navigation, focused verification | IMPLEMENTED. Local build and test checks passed. Implementation lock released. |
+
+| VLC-style video tasks 3–5 | Codex | Video route, video session actions and preferences, PiP, scoped tests and verification | IMPLEMENTED for supported capabilities. Implementation lock released. |
+
+| Remote playlist follow-up 1 | Codex GPT-6 | Remote batch transfer, local playback, recovery UI, focused tests and protocol docs | Implemented. Lock released. Device playback verification pending. |
+
+| Remote playlist follow-up 2–4 | Codex GPT-6.2 | Batch progress, Playlists overview, playlist reorder, focused tests and protocol docs | Implemented. Lock released. Device verification pending. |
+
+| Remote playlist follow-up 5 | Codex GPT-6.2 | Video settings, session settings readout, focused tests and protocol docs | Implemented. Lock released. Verification tracked in Android CI and device tests. |
+
+| QUALITY-02 lifecycle pass | ChatGPT GPT-6.2 | UI screen flow collection, player UI timers, settings semantics, regression test and verification docs | IMPLEMENTED FOR THIS PASS; lock released; CI/device and remaining QUALITY-02 audit pending |
 
 Claim an explicit path lock here before edits; one owner for memory. Do not change shared model, Room, playback or worker contracts without coordination and a breaking-change record. Original frozen contracts and lock history: docs/HISTORY.md. Current handoff: .agent/memory/handoff.md.

@@ -4,23 +4,40 @@ package com.example.musicplayer.player
 
 import android.content.ComponentName
 import android.content.Context
+import android.app.Application
+import android.net.Uri
 import android.os.Bundle
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.AndroidViewModel
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import androidx.media3.session.SessionResult
 import com.example.musicplayer.data.local.entity.MediaItemModel
 import com.example.musicplayer.data.local.entity.MediaType
 import java.io.File
 import java.util.concurrent.CancellationException
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+/** Keeps the session controller used by activity-scoped screens across configuration changes. */
+internal class PlaybackControllerOwner(application: Application) : AndroidViewModel(application) {
+    val controller = PlayerController(application)
+
+    override fun onCleared() {
+        controller.close()
+    }
+}
 
 /** Lifecycle-owned facade for PlaybackService, with safe pending-connection cleanup and queue restore. */
 class PlayerController(context: Context) : AutoCloseable {
@@ -32,12 +49,15 @@ class PlayerController(context: Context) : AutoCloseable {
     private var defaultShuffleEnabled = false
     private var defaultRepeatMode = Player.REPEAT_MODE_OFF
     private var activePlaylistQueueId: Long? = null
+    private var pendingQueueStart: ((MediaController) -> Unit)? = null
 
     private val _currentMediaItem = MutableStateFlow<MediaItemModel?>(null)
     val currentMediaItem: StateFlow<MediaItemModel?> = _currentMediaItem.asStateFlow()
     private val _playbackStarted = MutableSharedFlow<MediaItemModel>(extraBufferCapacity = 32, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     /** Emits meaningful item transitions only, not progress polling updates. */
     val playbackStarted: SharedFlow<MediaItemModel> = _playbackStarted
+    private val _playbackErrors = MutableSharedFlow<String>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    internal val playbackErrors: SharedFlow<String> = _playbackErrors
     private val _isPlaying = MutableStateFlow(false)
     val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
     private val _currentPositionMs = MutableStateFlow(0L)
@@ -50,6 +70,10 @@ class PlayerController(context: Context) : AutoCloseable {
     val repeatMode: StateFlow<Int> = _repeatMode.asStateFlow()
     private val _activeQueue = MutableStateFlow<List<MediaItemModel>>(emptyList())
     val activeQueue: StateFlow<List<MediaItemModel>> = _activeQueue.asStateFlow()
+    private val _sessionPlayer = MutableStateFlow<Player?>(null)
+    internal val sessionPlayer: StateFlow<Player?> = _sessionPlayer.asStateFlow()
+    private val _showVideo = MutableStateFlow(false)
+    internal val showVideo: StateFlow<Boolean> = _showVideo.asStateFlow()
 
     init {
         val token = SessionToken(appContext, ComponentName(appContext, PlaybackService::class.java))
@@ -69,28 +93,65 @@ class PlayerController(context: Context) : AutoCloseable {
                     return@addListener
                 }
                 controller = connected
+                _sessionPlayer.value = connected
                 connected.addListener(listener)
-                syncQueueFromController(connected)
-                publishState()
+                val start = pendingQueueStart
+                pendingQueueStart = null
+                if (start != null) start(connected) else publishState()
             },
             ContextCompat.getMainExecutor(appContext),
         )
     }
 
     fun playQueue(items: List<MediaItemModel>, startIndex: Int = 0, shuffle: Boolean? = null) {
+        replaceQueue(items, startIndex, shuffle, audioOnly = false)
+    }
+
+    internal fun playVideoAsAudio(item: MediaItemModel) {
+        replaceQueue(listOf(item), 0, shuffle = false, audioOnly = true)
+    }
+
+    /** Refreshes edited file paths in the current session without replacing unaffected items. */
+    internal fun reconcileBrowsePaths(changes: Map<Long, MediaItemModel?>) {
+        if (changes.isEmpty()) return
+        val player = controller ?: return
+        for (index in (player.mediaItemCount - 1) downTo 0) {
+            val old = player.getMediaItemAt(index)
+            val id = old.mediaId.toLongOrNull() ?: continue
+            if (id !in changes) continue
+            val replacement = changes[id]
+            if (replacement == null) {
+                player.removeMediaItem(index)
+            } else {
+                val oldPosition = player.currentPosition.takeIf { player.currentMediaItemIndex == index }
+                val audioOnly = if (index == player.currentMediaItemIndex) {
+                    C.TRACK_TYPE_VIDEO in player.trackSelectionParameters.disabledTrackTypes
+                } else {
+                    old.mediaMetadata.extras?.getBoolean(PLAY_VIDEO_AS_AUDIO) == true
+                }
+                player.replaceMediaItem(index, replacement.toPlayableMediaItem(audioOnly))
+                if (oldPosition != null) player.seekTo(index, oldPosition)
+            }
+        }
+        publishState()
+    }
+
+    private fun replaceQueue(items: List<MediaItemModel>, startIndex: Int, shuffle: Boolean?, audioOnly: Boolean) {
         if (items.isEmpty()) return
         activePlaylistQueueId = null
         val safeIndex = startIndex.coerceIn(0, items.lastIndex)
         queuedModels = items
         _activeQueue.value = items
-        controller?.apply {
-            shuffleModeEnabled = shuffle ?: defaultShuffleEnabled
-            repeatMode = defaultRepeatMode
-            setMediaItems(items.map { it.toPlayableMediaItem() }, safeIndex, 0L)
-            prepare()
-            play()
+        val start: (MediaController) -> Unit = { player ->
+            player.shuffleModeEnabled = shuffle ?: defaultShuffleEnabled
+            player.repeatMode = defaultRepeatMode
+            player.setMediaItems(items.map { it.toPlayableMediaItem(audioOnly) }, safeIndex, 0L)
+            player.prepare()
+            player.play()
             publishState()
         }
+        val connected = controller
+        if (connected == null) pendingQueueStart = start else start(connected)
     }
 
     /** Starts a queue owned by a user-created playlist. */
@@ -157,6 +218,7 @@ class PlayerController(context: Context) : AutoCloseable {
 
     private fun clearQueue() {
         activePlaylistQueueId = null
+        pendingQueueStart = null
         queuedModels = emptyList()
         _activeQueue.value = emptyList()
         controller?.clearMediaItems()
@@ -164,6 +226,7 @@ class PlayerController(context: Context) : AutoCloseable {
         _currentPositionMs.value = 0L
         _durationMs.value = 0L
         _isPlaying.value = false
+        _showVideo.value = false
     }
 
     fun playNext(item: MediaItemModel) {
@@ -202,6 +265,32 @@ class PlayerController(context: Context) : AutoCloseable {
             prepare()
             play()
             publishState()
+        }
+    }
+
+    internal suspend fun videoAction(action: VideoAction, mediaId: Long, options: Bundle = Bundle.EMPTY): Boolean =
+        sendVideoAction(action, mediaId, options) != null
+
+    internal suspend fun readVideoSettings(mediaId: Long): VideoSessionSettings? =
+        sendVideoAction(VideoAction.READ_SETTINGS, mediaId, Bundle.EMPTY)?.let(VideoSessionSettings::fromBundle)
+
+    private suspend fun sendVideoAction(action: VideoAction, mediaId: Long, options: Bundle): Bundle? {
+        val connected = controller ?: return null
+        if (!connected.isSessionCommandAvailable(VIDEO_ACTION)) return null
+        val arguments = Bundle(options).apply {
+            putString("action", action.name)
+            putString("mediaId", mediaId.toString())
+        }
+        val result = connected.sendCustomCommand(VIDEO_ACTION, arguments)
+        return suspendCancellableCoroutine { continuation ->
+            result.addListener(
+                {
+                    val extras = runCatching { result.get() }.getOrNull()
+                        ?.takeIf { it.resultCode == SessionResult.RESULT_SUCCESS }?.extras
+                    continuation.resume(extras)
+                },
+                ContextCompat.getMainExecutor(appContext),
+            )
         }
     }
 
@@ -257,6 +346,17 @@ class PlayerController(context: Context) : AutoCloseable {
             publishState()
         }
 
+        override fun onPlayerError(error: PlaybackException) {
+            val title = controller?.currentMediaItem?.mediaMetadata?.title ?: "this track"
+            val reason = when (error.errorCode) {
+                PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> "The file is missing."
+                PlaybackException.ERROR_CODE_IO_NO_PERMISSION -> "Check the app’s storage permission."
+                PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED -> "This device cannot decode the format."
+                else -> "Player error ${error.errorCode}."
+            }
+            _playbackErrors.tryEmit("Couldn’t play $title. $reason")
+        }
+
         override fun onEvents(player: Player, events: Player.Events) = publishState()
     }
 
@@ -279,11 +379,17 @@ class PlayerController(context: Context) : AutoCloseable {
         _shuffleEnabled.value = player.shuffleModeEnabled
         _repeatMode.value = player.repeatMode
         _currentMediaItem.value = queuedModels.firstOrNull { it.id.toString() == player.currentMediaItem?.mediaId }
+        // The session applies audio-only mode to the renderer. A controller's item extras may
+        // still describe the previous mode after an in-place replacement of the same item.
+        _showVideo.value = _currentMediaItem.value?.mediaType == MediaType.VIDEO &&
+            C.TRACK_TYPE_VIDEO !in player.trackSelectionParameters.disabledTrackTypes
     }
 
     override fun close() {
         if (closed) return
         closed = true
+        pendingQueueStart = null
+        _sessionPlayer.value = null
         val connected = controller
         if (connected != null) {
             connected.removeListener(listener)
@@ -295,7 +401,7 @@ class PlayerController(context: Context) : AutoCloseable {
         controllerFuture = null
     }
 
-    private fun MediaItemModel.toPlayableMediaItem(): MediaItem {
+    private fun MediaItemModel.toPlayableMediaItem(audioOnly: Boolean = false): MediaItem {
         val extras = Bundle().apply {
             putString(EXTRA_FOLDER_PATH, folderPath)
             putLong(EXTRA_DURATION_MS, durationMs)
@@ -303,10 +409,11 @@ class PlayerController(context: Context) : AutoCloseable {
             putLong(EXTRA_DATE_ADDED_SEC, dateAddedSec)
             putString(EXTRA_MEDIA_TYPE, mediaType.name)
             putBoolean(EXTRA_IS_YOUTUBE_DOWNLOAD, isYouTubeDownload)
+            if (audioOnly) putBoolean(PLAY_VIDEO_AS_AUDIO, true)
         }
         return MediaItem.Builder()
             .setMediaId(id.toString())
-            .setUri(filePath)
+            .setUri(Uri.fromFile(File(filePath)))
             .setMediaMetadata(
                 MediaMetadata.Builder()
                     .setTitle(title)
@@ -351,7 +458,6 @@ class PlayerController(context: Context) : AutoCloseable {
         const val EXTRA_DURATION_MS = "music_player_duration_ms"
         const val EXTRA_SIZE_BYTES = "music_player_size_bytes"
         const val EXTRA_DATE_ADDED_SEC = "music_player_date_added_sec"
-        const val EXTRA_MEDIA_TYPE = "music_player_media_type"
         const val EXTRA_IS_YOUTUBE_DOWNLOAD = "music_player_is_youtube_download"
         val AUDIO_EXTENSIONS = setOf("mp3", "flac", "m4a", "wav", "ogg", "opus", "aac", "wma")
         val VIDEO_EXTENSIONS = setOf("mp4", "mkv", "webm", "avi", "mov", "3gp", "m4v")

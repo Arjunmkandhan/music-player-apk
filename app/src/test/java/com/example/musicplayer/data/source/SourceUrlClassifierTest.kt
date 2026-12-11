@@ -78,6 +78,14 @@ class SourceUrlClassifierTest {
         val context = result as SourceUrlClassification.TrackWithPlaylistContext
         assertEquals("dQw4w9WgXcQ", context.trackId)
         assertEquals("PL1234567890abcDEF", context.playlistId)
+        assertEquals(
+            SourceUrlClassification.Playlist(
+                SourceProvider.YOUTUBE,
+                "PL1234567890abcDEF",
+                "https://www.youtube.com/playlist?list=PL1234567890abcDEF",
+            ),
+            context.playlistForImport(),
+        )
 
         // The same ambiguity can appear on /playlist URLs when a selected video is in context.
         val playlistPathContext = SourceUrlClassifier.classify(

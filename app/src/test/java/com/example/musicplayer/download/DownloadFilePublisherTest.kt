@@ -8,6 +8,8 @@ import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -108,9 +110,39 @@ class DownloadFilePublisherTest {
             )
 
             assertEquals(first.canonicalFile, retry.canonicalFile)
+            assertEquals(
+                first,
+                DownloadFilePublisher.findPublishedBatchFile(directory, "Same Title", "m4a", "spotify:track:source-a"),
+            )
             assertEquals(listOf<Byte>(1, 2, 3), first.readBytes().toList())
             assertNotEquals(first.name, otherSource.name)
             assertTrue(retryTemp.exists())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun retryKeepsLegacyOutputUntilAValidReplacementIsReady() {
+        val directory = Files.createTempDirectory("download-repair-").toFile()
+        try {
+            val stage = DownloadFilePublisher.createTemporaryFile(directory, "spotify")
+            stage.writeText("playlist manifest")
+            val identity = "spotify:track:matched"
+            val output = DownloadFilePublisher.publish(stage, directory, "Track #1", "m4a", identity)
+            val hasAudio = { file: File -> file.readText() == "audio sample" }
+
+            assertNull(DownloadFilePublisher.findPublishedBatchFile(directory, "Track #1", "m4a", identity, hasAudio))
+            stage.writeText("another manifest")
+            assertThrows(IOException::class.java) {
+                DownloadFilePublisher.publish(stage, directory, "Track #1", "m4a", identity, validateMedia = hasAudio)
+            }
+            assertEquals("playlist manifest", output.readText())
+
+            stage.writeText("audio sample")
+            assertEquals(output, DownloadFilePublisher.publish(stage, directory, "Track #1", "m4a", identity, validateMedia = hasAudio))
+            assertEquals("audio sample", output.readText())
+            assertEquals(listOf(output), directory.listFiles()!!.toList())
         } finally {
             directory.deleteRecursively()
         }

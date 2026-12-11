@@ -12,3 +12,74 @@ Earlier chronological entries are unchanged in Git at ea0da78dd9c2c1ebe9869b21f0
 - Changes: ownership header in every tracked Kotlin file (83 production, 21 JVM, 10 instrumentation); preserve existing comments and executable source. Enhanced scripts/context_map.py, memory, task skill, CI and quality docs.
 - Verification: Git tree inventory comparison confirmed all 114 Kotlin files updated, no other Android files changed; per-file insertion reversal equals original fetched text. Python mapper compiled and passed synthetic Git checkout positive/negative stale-map tests; full repository CI/device execution pending.
 - Next: run context map check in real checkout; review CI and continue targeted QUALITY-02 work.
+
+## 2026-12-09 IST | Codex GPT-6 | Remote playlists and Browse planning
+
+- Branch `work/remote-playlists-and-browse` from `main` at `18cf172`. Added the five-phase plan in TASKS.md and updated coordination and handoff.
+- Reviewed the current Markdown, source paths, tests and Android CI triggers. The base context-map check passed and existing hosted run #526 succeeded for `18cf172`.
+- Verified the matching Temurin JDK 21, Gradle 9.5.0 and Android SDK 36 toolchain with `gradle :app:tasks --all`. The workspace proxy settings resolved Gradle's dependency access. The smoke check listed tasks without running an Android build.
+- Live provider failure still needs reproduction. Implementation is pending the user's instruction to continue.
+
+## 2026-12-09 IST | Codex GPT-6 | Remote playlists and Browse phase 1
+
+- Branch `work/remote-playlists-and-browse`, Phase 1 commit. Updated provider import, batch transfer and recovery, playlist download actions, and their tests.
+- Passed `python3 scripts/context_map.py --check`, `git diff --cached --check`, and Gradle `:app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug` with 127 JVM tests and zero failures. A concurrent lint attempt hit a Kotlin analysis error. The final bounded-worker run passed.
+- Public probes returned 16 YouTube tracks, available YouTube video/audio streams, and a partial 50-track Spotify embed. Device instrumentation, real download and playback, and time to the first playable track are pending. Hosted CI is deferred until phase 5.
+
+## 2026-12-09 IST | Codex GPT-6 | Remote playlists and Browse phase 2
+
+- Branch `work/remote-playlists-and-browse`, Phase 2 commit. Added the track-first remote detail, top-left playlist actions, metadata sorting, persisted reorder, and regression coverage.
+- Passed `python3 scripts/context_map.py --check`, `git diff --cached --check`, and Gradle `:app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug` with 129 JVM tests and zero failures.
+- Device execution of Compose tests, narrow layouts, large text and TalkBack remain pending. Hosted CI is deferred until phase 5.
+
+## 2026-12-10 IST | Codex GPT-6 | Remote playlists and Browse phases 3–5
+
+- Branch `work/remote-playlists-and-browse`, combined implementation commit. Added directory browsing, file and folder operations, protected download paths, Media3 video and per-item audio-only playback.
+- Local context mapping, whitespace checks, 136 JVM tests and the debug APK passed. The final push runs Android CI for lint, debug and release APKs, and instrumentation compilation.
+- Device checks include removable storage, permission changes, playback mode transitions and rotation.
+
+## 2026-12-10 IST | Codex GPT-6 | Startup crash investigation
+
+- Branch `work/remote-playlists-and-browse`, startup fix after `069ce6c`. Registered a concrete Browse file-sharing provider, deferred Browse initialization until navigation, and handled media index read failures in Browse. Added launcher, recreation and provider instrumentation checks.
+- `python3 scripts/context_map.py --check` and `git diff --cached --check` passed. Hosted Android CI verifies the fix commit. The reported device crash had no runtime trace to identify the failing component.
+
+## 2026-12-10 IST | Codex GPT-6 | Browse playlists and video route tasks 1–2
+
+- Branch `work/remote-playlists-and-browse`, combined implementation after `f419570`. Added the Browse playlist picker, atomic create-and-add, shared video routing, and the VLC capability inventory.
+- Passed `python3 scripts/context_map.py --check`, `git diff --cached --check`, and local Gradle `:app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest` with 136 JVM tests and zero failures. Verified available controls against the installed Media3 1.11.1 classes.
+- The new Room rollback test compiled. Device testing remains open. Hosted CI is skipped for this commit at the user's request.
+
+
+## 2026-12-10 IST | Codex GPT-6 | VLC-style video tasks 3–5
+
+- Branch `work/remote-playlists-and-browse`, combined implementation after `de7a1ec`. Added immersive video controls, track and subtitle tools, switchable playback modes, device outputs supported by the current engine, and focused coverage.
+- Local debug and instrumentation APKs built and 140 JVM tests passed. The pushed commit runs the full Android CI workflow. The test fixture contains a generated eight-second MP4 with audio and video.
+- See TASKS.md for capability limits and per-device checks.
+
+## 2026-12-11 IST | Codex GPT-6 | Remote playlist follow-up task 1
+
+- Branch `work/remote-playlists-and-browse`, implementation following plan commit `c462cc3`. Changes cover the batch worker, publisher, registration, remote UI, Media3 file URIs, and playback error feedback.
+- `python3 scripts/context_map.py --check` and `git diff --cached --check` passed. Local Gradle 9.5.0 passed `:app:testDebugUnitTest :app:assembleDebugAndroidTest :app:assembleDebug :app:lintDebug` with 141 JVM tests and 0 lint errors (64 warnings). The initial Gradle daemon exited during dexing. A single-worker rerun completed.
+- Hosted CI skipped by request. No device was connected for the Spotify offline playback regression. Task 2 is per-track live download progress.
+
+## 2026-12-11 IST | Codex gpt-6.2-sol | Remote playlist follow-up tasks 2–4
+
+- Branch `work/remote-playlists-and-browse`. Task 2 (`791a35a`) streams per-item WorkManager progress into remote download and track screens. Task 3 (`663c873`) consolidates the playlist overview with live Room counts. Task 4 (this commit) opens the custom-order editor from both playlist details.
+- `python3 scripts/context_map.py --check` and `git diff --cached --check` passed. Local Gradle 9.5.0 passed `:app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug` with 143 JVM tests, both debug APKs, and 0 lint errors (68 warnings).
+- No Android device was connected. Instrumentation coverage for playlist navigation, counts, and order changes compiled. Hosted CI is skipped by request. Task 5 is the remaining video player UI work.
+
+## 2026-12-11 IST | Codex gpt-6.2-sol | Remote playlist follow-up task 5
+
+- Branch `work/remote-playlists-and-browse`, video settings implementation commit after `f8829f1`. Grouped the video controls, added accessible setting rows and level sliders, and read active options through the Media3 session.
+- `python3 scripts/context_map.py --check` and `git diff --cached --check` passed. Android CI is enabled for this commit. Added real-session sleep timer checks and a Compose settings regression for queue and playhead preservation.
+
+- Android CI run #530 passed on `b3ce17f`, including JVM tests, lint, dependency alignment and all APK builds. A separate API 35 emulator run exposed continuous settings recomposition while the sleep timer was off. Refreshed Media3 settings on changes, limited countdown updates to the timer UI and made the device test scroll each settings row into view. The follow-up commit triggers a full CI run.
+
+- Android CI run #531 passed on `1122fdc`. The emulator also exposed a race in the playback regression fixture. Both video tests now observe a ready, paused player and a completed seek before measuring whether settings preserve the playhead.
+
+- Android CI run #532 passed on `6ed69f8`. The API 35 emulator passed the portrait settings regression. The targeted playback regression then isolated an audio-only restoration failure. The controller now uses the Media3 renderer's disabled video-track state for the video surface and when replacing the active file path. Playback and CI are rerun for this commit.
+
+## 2026-12-11 IST | ChatGPT GPT-6.2 | QUALITY-02 lifecycle pass
+- Branch `work/remote-playlists-and-browse`; ownership claim `f8877c8`, lifecycle code `587687f`, settings semantics and regression in this commit. Migrated 14 files; preserved playback history, session and download ownership.
+- Read all 26 Markdown paths for task/status evidence; prior exact head `74fd4b2` passed hosted run 48773101207 (context map, whitespace, dependency alignment, JVM tests, lint and all APK builds). New lifecycle run 48785226609 was in progress at inspection; final commit needs fresh CI. Source edits checked for expected replacements; no local Gradle or Android runtime execution in this connector session.
+- Remaining: execute device/provider acceptance; audit adaptive layouts and remaining accessibility, trial Kotlin analyzer with pinned toolchain. No main changes, no force push.

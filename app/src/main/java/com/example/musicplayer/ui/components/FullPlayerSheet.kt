@@ -47,14 +47,19 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,8 +69,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import com.example.musicplayer.data.local.entity.MediaItemModel
+import com.example.musicplayer.data.local.entity.MediaType
 import com.example.musicplayer.player.PlayerController
+import com.example.musicplayer.player.VideoAction
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Full-screen expandable player modal sheet with artwork showcase, smooth seekbar scrubbing,
@@ -76,23 +84,31 @@ import kotlinx.coroutines.delay
 fun FullPlayerSheet(
     playerController: PlayerController,
     onDismiss: () -> Unit,
+    onOpenVideo: (() -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val currentItem by playerController.currentMediaItem.collectAsState()
-    val isPlaying by playerController.isPlaying.collectAsState()
-    val positionMs by playerController.currentPositionMs.collectAsState()
-    val durationMs by playerController.durationMs.collectAsState()
-    val shuffleEnabled by playerController.shuffleEnabled.collectAsState()
-    val repeatMode by playerController.repeatMode.collectAsState()
-    val queue by playerController.activeQueue.collectAsState()
+    val currentItem by playerController.currentMediaItem.collectAsStateWithLifecycle()
+    val isPlaying by playerController.isPlaying.collectAsStateWithLifecycle()
+    val positionMs by playerController.currentPositionMs.collectAsStateWithLifecycle()
+    val durationMs by playerController.durationMs.collectAsStateWithLifecycle()
+    val shuffleEnabled by playerController.shuffleEnabled.collectAsStateWithLifecycle()
+    val repeatMode by playerController.repeatMode.collectAsStateWithLifecycle()
+    val queue by playerController.activeQueue.collectAsStateWithLifecycle()
+    val showVideo by playerController.showVideo.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var videoError by remember(currentItem?.id) { mutableStateOf(false) }
 
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubPositionMs by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(isPlaying, currentItem?.id) {
-        while (isPlaying) {
-            if (!isScrubbing) playerController.refreshPosition()
-            delay(400L)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, isPlaying, currentItem?.id, playerController) {
+        if (!isPlaying) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                if (!isScrubbing) playerController.refreshPosition()
+                delay(400L)
+            }
         }
     }
 
@@ -151,6 +167,15 @@ fun FullPlayerSheet(
             Spacer(modifier = Modifier.height(16.dp))
 
             if (track != null) {
+                if (track.mediaType == MediaType.VIDEO && onOpenVideo != null) {
+                    TextButton(onClick = {
+                        scope.launch {
+                            if (showVideo || playerController.videoAction(VideoAction.AUDIO_ONLY, track.id)) onOpenVideo()
+                            else videoError = true
+                        }
+                    }) { Text("Play as video") }
+                    if (videoError) Text("Could not switch back to video.", color = MaterialTheme.colorScheme.error)
+                }
                 LocalMediaArtwork(
                     filePath = track.filePath,
                     mediaType = track.mediaType,

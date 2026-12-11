@@ -106,6 +106,16 @@ class PlaylistViewModel(
         }
     }
 
+    internal suspend fun saveVideoToPlaylist(mediaId: Long, playlistId: Long?, name: String?): Int {
+        if (playlistId != null) return playlistDao.addTracksAtEnd(playlistId, listOf(mediaId))
+        val trimmed = name?.trim().orEmpty()
+        require(trimmed.isNotEmpty())
+        return playlistDao.createWithTracks(
+            PlaylistEntity(name = trimmed, createdAt = System.currentTimeMillis() / 1_000L),
+            listOf(mediaId),
+        )
+    }
+
     fun renamePlaylist(playlistId: Long, newName: String) {
         val trimmed = newName.trim()
         if (trimmed.isEmpty()) return
@@ -137,19 +147,19 @@ class PlaylistViewModel(
         }
     }
 
-    /**
-     * Persists [orderedMediaIds] atomically to Room and, if the active Media3 queue matches
-     * this playlist's tracks, moves the corresponding queue item live without interrupting playback.
-     */
-    fun reorderTracks(playlistId: Long, fromIndex: Int, toIndex: Int, orderedMediaIds: List<Long>) {
+    /** Persists the order atomically and updates playback if this playlist owns the queue. */
+    internal suspend fun saveTrackOrder(playlistId: Long, orderedMediaIds: List<Long>): Boolean {
+        if (!playlistDao.reorderTracks(playlistId, orderedMediaIds)) return false
+        val updated = playlistDao.observeTracks(playlistId).first().map(MediaItemEntity::toModel)
+        playerController.reconcilePlaylistQueue(playlistId, updated)
+        return true
+    }
+
+    fun reorderTracks(playlistId: Long, orderedMediaIds: List<Long>) {
         viewModelScope.launch {
-            val saved = playlistDao.reorderTracks(playlistId, orderedMediaIds)
-            if (!saved) {
+            if (!saveTrackOrder(playlistId, orderedMediaIds)) {
                 _message.value = "Playlist changed before the new order could be saved. Please try again."
-                return@launch
             }
-            val updated = playlistDao.observeTracks(playlistId).first().map(MediaItemEntity::toModel)
-            playerController.reconcilePlaylistQueue(playlistId, updated)
         }
     }
 

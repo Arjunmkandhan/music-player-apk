@@ -9,3 +9,6 @@ Mini-player acceptance: play/pause, next, expand, no-track hidden state, progres
 Further work: audit all screens for lifecycle-aware collection, loading/empty/error states, adaptive layouts, design tokens and touch targets. Characterize behavior before refactoring; profile before optimizing. Evaluate Kotlin formatter/static analyzer compatibility before introducing it. Preserve existing playback, storage and migration contracts.
 
 Agent checks: `python scripts/context_map.py --check` before Android setup in CI. Use Python 3.9+ and Git. Query `python scripts/context_map.py playback --scope main --limit 15` or `python scripts/context_map.py --file PlayerController.kt` for bounded navigation; candidate tests/imports are not a complete call graph.
+
+
+2026-12-11 lifecycle pass: use `collectAsStateWithLifecycle` for direct screen flows, retaining the service/worker as authority. UI-only polling uses `repeatOnLifecycle(STARTED)`; playback history is not a visibility-only stream. Settings theme and switch rows use one accessible action and 48dp minimum height. Instrumentation: `SettingsScreenTest` checks selection and stopped/restarted collection. Existing Android lint remains the enforced analyzer; a separate Kotlin formatter/analyzer needs a pinned-toolchain trial before enabling a new gate.

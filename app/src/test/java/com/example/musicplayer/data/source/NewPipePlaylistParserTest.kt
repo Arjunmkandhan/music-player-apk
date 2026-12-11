@@ -183,6 +183,42 @@ class NewPipePlaylistParserTest {
     }
 
     @Test
+    fun stopsAtTheImportLimitWithoutFetchingAnotherPage() = runBlocking {
+        val first = SourcePlaylistPage(
+            metadata = PlaylistMetadata("Large playlist", null, null),
+            tracks = List(MAX_REMOTE_PLAYLIST_TRACKS) { track("track$it", "Track $it") },
+            declaredTrackCount = 1_000,
+            nextCursor = "should-not-fetch",
+        )
+
+        val result = parser(SourceProvider.YOUTUBE, FakePageSource(first, emptyMap())).parse(youtubePlaylist())
+        val partial = result as PlaylistParseResult.Incomplete
+        assertEquals(ManifestIncompleteReason.PAGINATION_LIMIT_REACHED, partial.reason)
+        assertEquals(MAX_REMOTE_PLAYLIST_TRACKS, partial.manifest.tracks.size)
+        assertFalse(partial.manifest.allowsDestructiveArchival)
+    }
+
+    @Test
+    fun aLaterNetworkFailureKeepsTheTracksAlreadyFetched() = runBlocking {
+        val pages = object : PlaylistPageSource<String> {
+            override suspend fun fetchFirstPage(playlistUrl: String) = SourcePlaylistPage(
+                metadata = PlaylistMetadata("Partial playlist", null, null),
+                tracks = listOf(track("track-one", "First track")),
+                nextCursor = "next",
+            )
+
+            override suspend fun fetchNextPage(playlistUrl: String, cursor: String): SourcePlaylistPage<String> {
+                throw java.io.IOException("Connection ended before the next page")
+            }
+        }
+
+        val result = parser(SourceProvider.YOUTUBE, pages).parse(youtubePlaylist()) as PlaylistParseResult.Incomplete
+        assertEquals(ManifestIncompleteReason.PAGE_EXTRACTION_ERROR, result.reason)
+        assertEquals(listOf("First track"), result.manifest.tracks.map { it.title })
+        assertFalse(result.manifest.allowsDestructiveArchival)
+    }
+
+    @Test
     fun rejectsEmptyPlaylistAndInvalidTrackEntries() = runBlocking {
         val empty = SourcePlaylistPage<String>(
             metadata = PlaylistMetadata("Empty", null, null),

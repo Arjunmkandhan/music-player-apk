@@ -2,19 +2,22 @@
 - Drop 3.0.0-beta (code 4); Android API 26–36; native Kotlin/Compose; single app module.
 - Prefix P = app/src/main/java/com/example/musicplayer; T = app/src/test/java/com/example/musicplayer; I = app/src/androidTest/java/com/example/musicplayer.
 - Build: app/build.gradle.kts; gradle/libs.versions.toml; settings.gradle.kts. CI: .github/workflows/android-ci.yml.
-- Entry: P/MainActivity.kt (Compose host); P/MusicPlayerApplication.kt (app setup); app/src/main/AndroidManifest.xml (permissions/services).
+- Entry: P/MainActivity.kt (Compose host); P/MusicPlayerApplication.kt (app setup); app/src/main/AndroidManifest.xml (permissions, providers, services); I/AppStartupTest.kt.
 - Routes: P/ui/navigation/AppNavGraph.kt; Songs, Videos, Browse, Playlists, YouTube, More; More links settings/history/import/dynamic playlists.
 - Local library: P/data/local/{StorageScanner,LibraryScanScope,MediaLibraryRepository,LibraryScanStateRepository}.kt; P/ui/{songs,videos,browse}; T/data/local.
+- Browse: P/ui/browse/{BrowseScreen,BrowseViewModel,BrowseDialogs,BrowseShare,BrowseFileProvider}.kt -> P/data/local/{BrowseStorageRepository,StorageFileOperations}.kt; T/data/local/StorageFileOperationsTest.kt.
 - Storage: P/data/local/{AppDatabase,Converters}.kt; P/data/local/{dao,entity}/; migration evidence app/schemas/; I/data/local.
-- Playback: P/player/{PlaybackService,PlayerController,PlaylistQueuePolicy}.kt; P/ui/components/{MiniPlayerBar,FullPlayerSheet}.kt; queue tests T/ui/playlists.
-- Ordinary playlists: P/ui/playlists/ -> P/data/local/dao/PlaylistDao.kt; T/data/local/dao; T/ui/playlists.
+- Playback: P/player/{PlaybackService,PlayerController,PlaylistQueuePolicy}.kt; P/ui/components/{MiniPlayerBar,FullPlayerSheet}.kt; P/ui/video/{LocalVideoScreen,VideoDialogs,VideoOverlay}.kt; session tools P/player/{VideoPlaybackFeatures,VideoPlaybackStore}.kt; T/ui/video, I/player, and I/ui/video.
+- Playlists: P/ui/playlists/PlaylistsScreen.kt hosts local and remote sections. Local persistence is P/data/local/dao/PlaylistDao.kt. PlaylistPicker.kt and PlaylistReorderList.kt are shared UI; T/data/local/dao; T/ui/playlists.
 - History: P/ui/history/ -> P/data/local/dao/PlaybackHistoryDao.kt.
 - Permissions/artwork: P/ui/components/{PermissionGate,MediaArtwork}.kt; theme P/ui/theme/.
 - YouTube search/play: P/ui/youtube/ -> P/data/youtube/{YouTubeRepository,OkHttpDownloader,YouTubeModels}.kt.
 - Single download: P/download/{DownloadRepository,MediaDownloadWorker,DownloadRetrySelector,NativeMediaMuxer}.kt; T/download.
 - Link import: P/ui/linkimport/ -> P/data/source/{SourceUrlClassifier,PlaylistSourceParser,NewPipePlaylistParser,SpotifyEmbedPlaylistParser,SpotifyTrackMetadataRepository}.kt; T/data/source.
 - Remote playlists: P/ui/dynamicplaylists/ -> P/download/{BatchJobRepository,PlaylistBatchWorker,DynamicPlaylistSyncRepository,DynamicPlaylistArchiveRepository,DynamicPlaylistIntegrityRepository}.kt -> P/data/local/dao/{BatchJobDao,DynamicPlaylistDao}.kt; I/download.
-- Publishing: P/download/{DownloadFilePublisher,BatchMediaRegistrationRepository}.kt; T/download; I/download.
+- Remote detail: P/ui/dynamicplaylists/{DynamicPlaylistDetailScreen,DynamicPlaylistOrdering,RemotePlaylistPanels}.kt; T/ui/dynamicplaylists; I/ui/dynamicplaylists.
+- Publishing: P/download/{DownloadFilePublisher,BatchAudioFile,BatchMediaRegistrationRepository}.kt; T/download; I/download.
+- Batch stream selection and transfer: P/download/{BatchDownloadPolicy,BatchMediaTransfer,BatchTransferProgress}.kt; T/download/{BatchDownloadPolicyTest,BatchTransferProgressTest}.kt.
 - Matching: P/data/youtube/YouTubeTrackMatcher.kt; T/data/youtube.
 - Settings: P/ui/settings/{AppSettingsRepository,SettingsScreen}.kt; about P/ui/about/AboutScreen.kt.
 - Exact files/symbols: python scripts/context_map.py [query] or --file <filename>; see .agent/skills/task-map/SKILL.md.

@@ -20,15 +20,22 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,14 +53,23 @@ fun RemotePlaylistDownloadsScreen(
     onPlaylistClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val playlists by viewModel.playlists.collectAsState()
-    val jobs by viewModel.jobs.collectAsState()
+    val playlists by viewModel.playlists.collectAsStateWithLifecycle()
+    val jobs by viewModel.jobs.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(message) {
+        message?.let {
+            snackbar.showSnackbar(it)
+            viewModel.clearMessage()
+        }
+    }
     val withDownloads = playlists.filter { playlist ->
         jobs.any { it.dynamicPlaylistId == playlist.playlistId }
     }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = { Text("Remote playlist downloads") },
@@ -97,29 +113,42 @@ fun RemotePlaylistDownloadsScreen(
                 items(withDownloads, key = { it.playlistId }) { playlist ->
                     val playlistJobs = jobs.filter { it.dynamicPlaylistId == playlist.playlistId }
                         .sortedByDescending { it.createdAt }
-                    val latest = playlistJobs.first()
-                    val jobItems by viewModel.observeItems(latest.jobId).collectAsState(initial = emptyList())
-                    val completed = jobItems.count { it.status == BatchJobItemStatus.SUCCEEDED }
+                    val activeJob = playlistJobs.firstOrNull { it.status in activeDownloadStatuses }
+                    val latest = activeJob ?: playlistJobs.first()
+                    val detail by remember(viewModel, playlist.playlistId) { viewModel.observeJobDetail(playlist.playlistId) }
+                        .collectAsStateWithLifecycle(initialValue = PlaylistJobDetailState())
+                    val entryIds = detail.entries.map { it.entryId }.toSet()
+                    val jobItems = detail.itemsNewestFirst.distinctBy { it.entryId }.filter { it.entryId in entryIds }
+                    val playable by remember(viewModel, playlist.playlistId) {
+                        viewModel.observeMediaById(playlist.playlistId)
+                    }.collectAsStateWithLifecycle(initialValue = emptyMap())
+                    val completed = detail.entries.count { it.mediaId in playable }
                     val failed = jobItems.count { it.status == BatchJobItemStatus.FAILED }
                     val awaitingSelection = jobItems.count {
                         it.status == BatchJobItemStatus.AWAITING_SELECTION
                     }
-                    val active = jobItems.count {
+                    val activeItems = jobItems.filter {
                         it.status == BatchJobItemStatus.MATCHING ||
                             it.status == BatchJobItemStatus.DOWNLOADING
                     }
+                    var showAllTracks by rememberSaveable(playlist.playlistId) { mutableStateOf(false) }
+                    val transfers = observeTrackTransfers(viewModel, activeJob)
+                    val entriesById = detail.entries.associateBy { it.entryId }
                     val retryAt = jobItems.filter {
-                        it.status == BatchJobItemStatus.RETRY_WAIT && it.lastErrorCode == "RATE_LIMITED"
+                        it.jobId == latest.jobId && it.status == BatchJobItemStatus.RETRY_WAIT && it.lastErrorCode == "RATE_LIMITED"
                     }.mapNotNull { it.nextRetryAt }.maxOrNull()
                     var currentTime by remember(latest.jobId) {
                         mutableLongStateOf(System.currentTimeMillis())
                     }
-                    LaunchedEffect(latest.jobId, latest.status, retryAt) {
+                    val lifecycle = LocalLifecycleOwner.current.lifecycle
+                    LaunchedEffect(lifecycle, latest.jobId, latest.status, retryAt) {
                         if (latest.status == BatchJobStatus.PAUSED_RATE_LIMITED && retryAt != null) {
-                            while (currentTime < retryAt) {
-                                currentTime = System.currentTimeMillis()
-                                if (currentTime >= retryAt) break
-                                delay(1_000)
+                            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                                do {
+                                    currentTime = System.currentTimeMillis()
+                                    if (currentTime >= retryAt) break
+                                    delay(1_000)
+                                } while (true)
                             }
                         }
                     }
@@ -159,11 +188,23 @@ fun RemotePlaylistDownloadsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
-                                "$completed of ${jobItems.size} tracks downloaded • $active active • " +
+                                "$completed of ${detail.entries.size} tracks downloaded • ${activeItems.size} active • " +
                                     "$failed failed • $awaitingSelection awaiting match",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            if (jobItems.isNotEmpty()) {
+                                TextButton(onClick = { showAllTracks = !showAllTracks }) {
+                                    Text(if (showAllTracks) "Hide track statuses" else "Show all track statuses")
+                                }
+                            }
+                            val visibleItems = if (showAllTracks) jobItems else activeItems
+                            visibleItems.forEach { item ->
+                                entriesById[item.entryId]?.let { entry ->
+                                    Text(entry.title, style = MaterialTheme.typography.bodyMedium)
+                                    TrackTransferStatus(item, item.transferFrom(transfers), entry.mediaId in playable)
+                                }
+                            }
                             if (latest.status == BatchJobStatus.PAUSED_RATE_LIMITED) {
                                 Text(
                                     remainingSeconds?.let { "Provider cooldown: ${it}s remaining" }
@@ -171,17 +212,16 @@ fun RemotePlaylistDownloadsScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error,
                                 )
-                                TextButton(onClick = { viewModel.resumePausedJob(latest.jobId) }) {
+                                TextButton(
+                                    onClick = { viewModel.resumePausedJob(latest.jobId) },
+                                    enabled = (remainingSeconds ?: 0L) == 0L,
+                                ) {
                                     Text("Resume")
                                 }
                             }
-                            if (failed > 0 && latest.status in setOf(
-                                    BatchJobStatus.FAILED,
-                                    BatchJobStatus.COMPLETED_WITH_ERRORS,
-                                )
-                            ) {
-                                TextButton(onClick = { viewModel.retryFailedItems(latest.jobId) }) {
-                                    Text("Retry Failed ($failed)")
+                            if (activeJob == null && (failed > 0 || completed + awaitingSelection < detail.entries.size)) {
+                                TextButton(onClick = { viewModel.downloadMissingTracks(playlist.playlistId) }) {
+                                    Text("Download missing tracks")
                                 }
                             }
                             Text(

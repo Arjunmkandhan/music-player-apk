@@ -64,7 +64,7 @@ class StorageScanner(private val context: Context) {
                     .onEnter { !shouldSkipDirectory(it) }
                     .onFail { _, _ -> lastDiscoveryComplete = false }
             }
-            .filter { it.isFile && it.canRead() }
+            .filter { it.isFile && it.canRead() && !it.name.startsWith(BROWSE_STAGING_PREFIX) }
             .mapNotNull { file ->
                 val type = mediaTypeFor(file) ?: return@mapNotNull null
                 if ((type == MediaType.AUDIO && !access.audioAllowed) ||
@@ -117,7 +117,7 @@ class StorageScanner(private val context: Context) {
 
     private fun shouldSkipDirectory(directory: File): Boolean {
         val path = directory.absolutePath.replace('\\', '/').lowercase(Locale.ROOT)
-        return path.endsWith("/android/data") || path.endsWith("/android/obb") || path.endsWith("/.thumbnails")
+        return directory.name.startsWith(BROWSE_STAGING_PREFIX) || path.endsWith("/android/data") || path.endsWith("/android/obb") || path.endsWith("/.thumbnails")
     }
 
     internal fun mediaTypeFor(file: File): MediaType? = when (file.extension.lowercase(Locale.ROOT)) {

@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** Incremental Room reconciliation with partial-scan safety and bounded write batches. */
@@ -22,6 +23,7 @@ class MediaLibraryRepository(
     private val storageScanner: StorageScanner,
     private val scanStateRepository: LibraryScanStateRepository? = null,
     private val dynamicPlaylistIntegrityRepository: DynamicPlaylistIntegrityRepository? = null,
+    private val recoverBrowseMove: suspend () -> Unit = {},
 ) {
     data class ScanSummary(
         val accessGranted: Boolean,
@@ -47,53 +49,56 @@ class MediaLibraryRepository(
         if (!refreshMutex.tryLock()) return ScanSummary(true, 0, 0, 0, mode, alreadyRunning = true)
         return try {
             withContext(Dispatchers.IO) {
-                val access = storageScanner.storageAccess()
-                if (!access.canScan) return@withContext ScanSummary(false, 0, 0, 0, mode)
+                recoverBrowseMove()
+                sharedStorageIndexLock.withLock {
+                    val access = storageScanner.storageAccess()
+                    if (!access.canScan) return@withLock ScanSummary(false, 0, 0, 0, mode)
 
-                // Remove each encountered path from this map. Remaining entries are the only
-                // candidates for stale reconciliation, avoiding a second set of all scanned paths.
-                val remainingExisting = mediaDao.getAll()
-                    .associateBy(MediaItemEntity::filePath)
-                    .toMutableMap()
-                val pending = ArrayList<MediaItemEntity>(DATABASE_BATCH_SIZE)
-                var discoveredCount = 0
-                var updatedCount = 0
+                    // Remove each encountered path from this map. Remaining entries are the only
+                    // candidates for stale reconciliation, avoiding a second set of all scanned paths.
+                    val remainingExisting = mediaDao.getAll()
+                        .associateBy(MediaItemEntity::filePath)
+                        .toMutableMap()
+                    val pending = ArrayList<MediaItemEntity>(DATABASE_BATCH_SIZE)
+                    var discoveredCount = 0
+                    var updatedCount = 0
 
-                for (candidate in storageScanner.discoverFiles(mode, access)) {
-                    discoveredCount++
-                    val path = candidate.file.absolutePath
-                    val previous = remainingExisting.remove(path)
-                    val changed = previous == null ||
-                        previous.sizeBytes != candidate.sizeBytes ||
-                        previous.dateAddedSec != candidate.dateAddedSec ||
-                        previous.mediaType != candidate.mediaType
-                    if (changed) {
-                        pending += storageScanner.readMetadata(candidate, previous?.id ?: 0)
-                        updatedCount++
+                    for (candidate in storageScanner.discoverFiles(mode, access)) {
+                        discoveredCount++
+                        val path = candidate.file.absolutePath
+                        val previous = remainingExisting.remove(path)
+                        val changed = previous == null ||
+                            previous.sizeBytes != candidate.sizeBytes ||
+                            previous.dateAddedSec != candidate.dateAddedSec ||
+                            previous.mediaType != candidate.mediaType
+                        if (changed) {
+                            pending += storageScanner.readMetadata(candidate, previous?.id ?: 0)
+                            updatedCount++
+                        }
+                        if (pending.size >= DATABASE_BATCH_SIZE) {
+                            mediaDao.upsertAll(pending.toList())
+                            pending.clear()
+                        }
                     }
-                    if (pending.size >= DATABASE_BATCH_SIZE) {
-                        mediaDao.upsertAll(pending.toList())
-                        pending.clear()
+                    if (pending.isNotEmpty()) mediaDao.upsertAll(pending)
+
+                    // A full scan that skipped any inaccessible directory is partial and must not prune.
+                    val scanComplete = storageScanner.lastDiscoveryComplete && storageScanner.hasFullStorageAccess()
+                    val stale = selectStaleMediaPaths(
+                        remainingExisting.values.toList(), access, mode, scanComplete,
+                    )
+                    stale.chunked(DELETE_BATCH_SIZE).forEach { batch -> mediaDao.deleteByPaths(batch) }
+
+                    // Persist only after a full scan has completed successfully. The state lives in a
+                    // separate preferences file and is intentionally excluded from device backup.
+                    if (mode == LibraryScanMode.FULL && scanComplete) {
+                        scanStateRepository?.markFullScanCompleted()
+                        // Read-only diagnostics run only after a complete full scan with granted access.
+                        runCatching { dynamicPlaylistIntegrityRepository?.inspectAfterFullScan(access, mode) }
                     }
+
+                    ScanSummary(true, discoveredCount, updatedCount, stale.size, mode)
                 }
-                if (pending.isNotEmpty()) mediaDao.upsertAll(pending)
-
-                // A full scan that skipped any inaccessible directory is partial and must not prune.
-                val scanComplete = storageScanner.lastDiscoveryComplete && storageScanner.hasFullStorageAccess()
-                val stale = selectStaleMediaPaths(
-                    remainingExisting.values.toList(), access, mode, scanComplete,
-                )
-                stale.chunked(DELETE_BATCH_SIZE).forEach { batch -> mediaDao.deleteByPaths(batch) }
-
-                // Persist only after a full scan has completed successfully. The state lives in a
-                // separate preferences file and is intentionally excluded from device backup.
-                if (mode == LibraryScanMode.FULL && scanComplete) {
-                    scanStateRepository?.markFullScanCompleted()
-                    // Read-only diagnostics run only after a complete full scan with granted access.
-                    runCatching { dynamicPlaylistIntegrityRepository?.inspectAfterFullScan(access, mode) }
-                }
-
-                ScanSummary(true, discoveredCount, updatedCount, stale.size, mode)
             }
         } finally {
             refreshMutex.unlock()
@@ -124,6 +129,7 @@ class MediaLibraryRepository(
                 scanner,
                 LibraryScanStateRepository(context.applicationContext),
                 DynamicPlaylistIntegrityRepository(database, scanner),
+                recoverBrowseMove = { BrowseStorageRepository(context.applicationContext, database).recoverMove() },
             )
         }
         private val AUDIO_EXTENSIONS = setOf("mp3", "flac", "m4a", "wav", "ogg", "opus", "aac", "wma")

@@ -13,26 +13,30 @@ import androidx.room.withTransaction
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import com.example.musicplayer.R
 import com.example.musicplayer.data.local.AppDatabase
 import com.example.musicplayer.data.local.StorageScanner
+import com.example.musicplayer.data.local.entity.BatchJobEntity
 import com.example.musicplayer.data.local.entity.BatchJobItemEntity
 import com.example.musicplayer.data.local.entity.BatchJobItemStatus
 import com.example.musicplayer.data.local.entity.BatchJobStatus
+import com.example.musicplayer.data.local.entity.DynamicPlaylistEntryState
 import com.example.musicplayer.data.source.SourceProvider
 import com.example.musicplayer.data.youtube.OkHttpDownloader
 import com.example.musicplayer.data.youtube.StreamKind
 import com.example.musicplayer.data.youtube.YouTubeMatchSnapshotCodec
+import com.example.musicplayer.data.youtube.YouTubeRateLimitException
 import com.example.musicplayer.data.youtube.YouTubeTrackMatchInput
 import com.example.musicplayer.data.youtube.YouTubeTrackMatcher
 import com.example.musicplayer.data.youtube.YouTubeRepository
 import com.example.musicplayer.data.youtube.YouTubeStreamOption
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -44,14 +48,14 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import okhttp3.Request
+import org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 
 /**
  * NewPipe's extractor is process-global. Share one extraction mutex and short-lived provider
  * cooldown across all playlist workers so concurrent jobs do not amplify a 429/Recaptcha response.
  */
-private object BatchProviderExtractionGate {
+internal object BatchProviderExtractionGate {
     val mutex = Mutex()
 
     @Volatile
@@ -96,8 +100,12 @@ class PlaylistBatchWorker(
     private val snapshotCodec by lazy { YouTubeMatchSnapshotCodec() }
     private val extractionMutex = BatchProviderExtractionGate.mutex
     private val notificationMutex = Mutex()
+    // Serialized with aggregate updates since setProgress replaces the whole payload.
+    private val transfers = mutableMapOf<Long, BatchTransferProgress>()
+    private var aggregate = AggregateProgress(0, 0, 0)
+
+    private data class AggregateProgress(val percent: Int, val finished: Int, val total: Int)
     private val rateLimited = AtomicBoolean(false)
-    private val retryRequired = AtomicBoolean(false)
     @Volatile
     private var lastForegroundUpdateAtMillis: Long = 0L
 
@@ -117,19 +125,12 @@ class PlaylistBatchWorker(
                 return@withContext Result.success()
             }
 
-            ensureNotificationChannel()
-            setForeground(createForegroundInfo(jobId, job.status, 0))
             jobs.recoverInterruptedItems(jobId)
             jobs.recoverInterruptedMatches(jobId)
             val now = System.currentTimeMillis()
-            val rateLimitCooldownUntil = jobs.getJobItems(jobId)
-                .filter {
-                    it.status == BatchJobItemStatus.RETRY_WAIT &&
-                        it.lastErrorCode == "RATE_LIMITED"
-                }
-                .mapNotNull { it.nextRetryAt }
-                .maxOrNull()
-            if (rateLimitCooldownUntil != null && rateLimitCooldownUntil > now) {
+            val waitingItems = jobs.getJobItems(jobId).filter { it.status in pendingStatuses }
+            val providerCoolingDown = BatchProviderExtractionGate.remainingCooldownMillis(applicationContext) > 0L
+            if (waitingItems.isNotEmpty() && (providerCoolingDown || waitingItems.any { it.inRateLimitCooldown(now) })) {
                 jobs.updateJobStatus(
                     jobId,
                     BatchJobStatus.PAUSED_RATE_LIMITED,
@@ -138,6 +139,11 @@ class PlaylistBatchWorker(
                 )
                 return@withContext Result.retry()
             }
+            val pending = waitingItems.filter { (it.nextRetryAt ?: 0) <= now }
+            if (pending.isEmpty()) return@withContext finishPass(jobId)
+
+            ensureNotificationChannel()
+            setForeground(createForegroundInfo(jobId, job.status, 0))
             jobs.updateJobStatus(jobId, BatchJobStatus.RUNNING, now, null)
 
             val playlist = playlists.getPlaylist(job.dynamicPlaylistId)
@@ -157,12 +163,6 @@ class PlaylistBatchWorker(
             }
             DownloadFilePublisher.cleanupAbandonedTemporaryFiles(directory)
 
-            val allItems = jobs.getJobItems(jobId)
-            val pending = allItems.filter {
-                it.status == BatchJobItemStatus.PENDING ||
-                    it.status == BatchJobItemStatus.QUEUED ||
-                    it.status == BatchJobItemStatus.RETRY_WAIT
-            }
             val transferSlots = Semaphore(job.concurrencyLimit.coerceIn(1, 5))
 
             coroutineScope {
@@ -176,57 +176,16 @@ class PlaylistBatchWorker(
                 }.awaitAll()
             }
 
-            if (jobs.getJob(jobId)?.status == BatchJobStatus.CANCELLED) {
-                return@withContext Result.success()
-            }
-            val latest = jobs.getJobItems(jobId)
-            val hasRateLimitCooldown = latest.any {
-                it.status == BatchJobItemStatus.RETRY_WAIT &&
-                    it.lastErrorCode == "RATE_LIMITED" &&
-                    (it.nextRetryAt ?: Long.MAX_VALUE) > System.currentTimeMillis()
-            }
-            if (rateLimited.get() || hasRateLimitCooldown) {
-                jobs.updateJobStatus(
-                    jobId,
-                    BatchJobStatus.PAUSED_RATE_LIMITED,
-                    System.currentTimeMillis(),
-                    "The provider rate-limited playlist extraction or download.",
-                )
-                return@withContext Result.retry()
-            }
-            if (retryRequired.get()) {
-                jobs.updateJobStatus(jobId, BatchJobStatus.QUEUED, System.currentTimeMillis(), null)
-                return@withContext Result.retry()
-            }
-
-            val waiting = latest.any {
-                it.status == BatchJobItemStatus.PENDING ||
-                    it.status == BatchJobItemStatus.QUEUED ||
-                    it.status == BatchJobItemStatus.RETRY_WAIT ||
-                    it.status == BatchJobItemStatus.DOWNLOADING ||
-                    it.status == BatchJobItemStatus.MATCHING
-            }
-            if (waiting) {
-                jobs.updateJobStatus(jobId, BatchJobStatus.QUEUED, System.currentTimeMillis(), null)
-                return@withContext Result.retry()
-            }
-
-            val finalStatus = resolveBatchJobFinalStatus(latest)
-            database.withTransaction {
-                if (jobs.getJob(jobId)?.status != BatchJobStatus.CANCELLED) {
-                    val completedAt = System.currentTimeMillis()
-                    jobs.updateJobStatus(jobId, finalStatus, completedAt, null)
-                    if (finalStatus == BatchJobStatus.COMPLETED) {
-                        playlists.updateLastSuccessfulSync(job.dynamicPlaylistId, completedAt)
+            finishPass(jobId)
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) {
+                database.withTransaction {
+                    if (jobs.getJob(jobId)?.status in inProgressStatuses) {
+                        jobs.recoverInterruptedItems(jobId)
+                        jobs.recoverInterruptedMatches(jobId)
+                        jobs.updateJobStatus(jobId, BatchJobStatus.QUEUED, System.currentTimeMillis(), null)
                     }
                 }
-            }
-            Result.success()
-        } catch (cancelled: CancellationException) {
-            jobs.recoverInterruptedItems(jobId)
-            jobs.recoverInterruptedMatches(jobId)
-            if (jobs.getJob(jobId)?.status != BatchJobStatus.CANCELLED) {
-                jobs.updateJobStatus(jobId, BatchJobStatus.QUEUED, System.currentTimeMillis(), null)
             }
             throw cancelled
         } catch (error: Exception) {
@@ -243,29 +202,52 @@ class PlaylistBatchWorker(
         }
     }
 
+    private suspend fun finishPass(jobId: String): Result = database.withTransaction {
+        val jobs = database.batchJobDao()
+        val job = jobs.getJob(jobId)
+        if (job == null || job.status == BatchJobStatus.CANCELLED) return@withTransaction Result.success()
+
+        val items = jobs.getJobItems(jobId)
+        val now = System.currentTimeMillis()
+        if (items.any { it.status in pendingStatuses || it.status == BatchJobItemStatus.MATCHING ||
+                it.status == BatchJobItemStatus.DOWNLOADING }) {
+            val paused = rateLimited.get() || items.any { it.inRateLimitCooldown(now) }
+            jobs.updateJobStatus(
+                jobId,
+                if (paused) BatchJobStatus.PAUSED_RATE_LIMITED else BatchJobStatus.QUEUED,
+                now,
+                if (paused) "Waiting for the provider rate-limit cooldown to expire." else null,
+            )
+            Result.retry()
+        } else {
+            jobs.updateJobStatus(jobId, resolveBatchJobFinalStatus(items), now, null)
+            Result.success()
+        }
+    }
+
     private suspend fun processItem(
-        job: com.example.musicplayer.data.local.entity.BatchJobEntity,
+        job: BatchJobEntity,
         originalItem: BatchJobItemEntity,
         directory: File,
     ) {
         val jobs = database.batchJobDao()
         val now = System.currentTimeMillis()
-        if (jobs.claimItem(originalItem.itemId, now) != 1) {
-            val current = jobs.getJobItem(job.jobId, originalItem.entryId)
-            if (current?.status == BatchJobItemStatus.RETRY_WAIT) retryRequired.set(true)
-            return
-        }
+        if (jobs.claimItem(originalItem.itemId, now) != 1) return
         val item = jobs.getJobItem(job.jobId, originalItem.entryId) ?: return
         val entry = database.dynamicPlaylistDao().getEntry(item.entryId)
             ?: return failItem(item, "MISSING_ENTRY", "Playlist occurrence no longer exists.")
         val attempt = item.attemptCount
+        if (entry.state == DynamicPlaylistEntryState.ARCHIVED) {
+            jobs.updateItemProgress(item.itemId, BatchJobItemStatus.SKIPPED, attempt, null, null, null)
+            return
+        }
 
         try {
             ensureJobActive(job.jobId)
             // A previous process may have published the file and died before the Room transaction.
-            val existingPath = item.outputPath?.let { File(it) }?.takeIf { it.isFile && it.length() > 0L }
+            val existingPath = item.outputPath?.let { File(it) }?.takeIf(BatchAudioFile::hasAudio)
                 ?: entry.mediaId?.let { database.mediaDao().findById(it)?.filePath?.let { path -> File(path) } }
-                    ?.takeIf { it.isFile && it.length() > 0L }
+                    ?.takeIf(BatchAudioFile::hasAudio)
             if (existingPath != null) {
                 BatchMediaRegistrationRepository(database, StorageScanner(applicationContext))
                     .registerPublishedOutput(job.jobId, job.dynamicPlaylistId, entry.entryId, existingPath)
@@ -279,29 +261,27 @@ class PlaylistBatchWorker(
             val sourceUrl = resolveVideoUrl(job, item, entry)
             if (sourceUrl == null) return
 
-            // NewPipe is not treated as a concurrent metadata API. Only the actual file transfers
-            // run in parallel; stream URLs are extracted immediately before each item download.
-            val streamBundle = extractionMutex.withLock {
-                ensureJobActive(job.jobId)
-                if (rateLimited.get()) throw RateLimitedDownloadException("Playlist extraction is paused after a provider rate limit.")
-                BatchProviderExtractionGate.remainingCooldownMillis(applicationContext).takeIf { it > 0L }?.let { remaining ->
-                    throw RateLimitedDownloadException("Provider cooldown is active.", remaining)
-                }
-                youtube.getStreamOptions(sourceUrl).getOrElse { throw it }
-            }
             val format = item.formatPreference ?: job.formatPreference
-            ensureJobActive(job.jobId)
-            val selected = selectStream(streamBundle.streams, format)
-                ?: throw IOException("No compatible stream is available for the requested format.")
-
             val identity = "${job.dynamicPlaylistId}:${entry.providerTrackId ?: entry.canonicalTrackUrl ?: entry.occurrenceKey}"
-            val published = downloadAndPublish(
-                directory = directory,
-                title = entry.title,
-                identity = identity,
-                option = selected,
-                workId = "${job.jobId}-${item.itemId}",
+            val report: suspend (BatchTransferPhase, Long, Long) -> Unit = { phase, bytes, total ->
+                updateTransfer(item.itemId, BatchTransferProgress(attempt, phase, bytes, total))
+            }
+            val published = transferBatchStream(
+                resolve = {
+                    report(BatchTransferPhase.PREPARING, 0, 0)
+                    val streams = extractionMutex.withLock {
+                        ensureJobActive(job.jobId)
+                        checkProviderCooldown()
+                        youtube.getStreamOptions(sourceUrl, directFilesOnly = true).getOrElse { throw it }.streams
+                    }
+                    selectBatchStream(streams, format) ?: throw BatchFormatUnavailable()
+                },
+                transfer = { selected ->
+                    ensureJobActive(job.jobId)
+                    downloadAndPublish(directory, entry.title, identity, selected, "${job.jobId}-${item.itemId}", report)
+                },
             )
+            report(BatchTransferPhase.PROCESSING, 0, 0)
             ensureJobActive(job.jobId)
             BatchMediaRegistrationRepository(database, StorageScanner(applicationContext))
                 .registerPublishedOutput(job.jobId, job.dynamicPlaylistId, entry.entryId, published)
@@ -310,25 +290,32 @@ class PlaylistBatchWorker(
                 item.itemId, BatchJobItemStatus.SUCCEEDED, attempt, null, null, null,
             )
         } catch (cancelled: CancellationException) {
-            jobs.releaseItemAfterCancellation(item.itemId)
+            withContext(NonCancellable) { jobs.releaseItemAfterCancellation(item.itemId) }
             throw cancelled
         } catch (error: Exception) {
             val message = safeErrorMessage(error)
             if (isRateLimited(error)) {
                 rateLimited.set(true)
-                val cooldownMs = (error as? RateLimitedDownloadException)?.retryAfterMs
+                val providerRetryAfter = generateSequence<Throwable>(error) { it.cause }
+                    .filterIsInstance<YouTubeRateLimitException>().firstOrNull()?.retryAfter
+                val cooldownMs = ((error as? RateLimitedDownloadException)?.retryAfterMs
+                    ?: RetryAfterParser.parseMillis(providerRetryAfter))
                     ?.coerceAtLeast(MIN_RATE_LIMIT_RETRY_MS) ?: RATE_LIMIT_RETRY_MS
-                BatchProviderExtractionGate.pauseFor(applicationContext, cooldownMs)
-                jobs.updateItemProgress(
-                    item.itemId,
-                    BatchJobItemStatus.RETRY_WAIT,
-                    attempt,
-                    "RATE_LIMITED",
-                    message,
-                    System.currentTimeMillis() + cooldownMs,
-                )
+                val alreadyPaused = (error as? RateLimitedDownloadException)?.alreadyPaused == true
+                if (!alreadyPaused) BatchProviderExtractionGate.pauseFor(applicationContext, cooldownMs)
+                if (!alreadyPaused && attempt >= job.maxItemAttempts) {
+                    failItem(item, "ATTEMPTS_EXHAUSTED", message)
+                } else {
+                    jobs.updateItemProgress(
+                        item.itemId,
+                        BatchJobItemStatus.RETRY_WAIT,
+                        if (alreadyPaused) (attempt - 1).coerceAtLeast(0) else attempt,
+                        "RATE_LIMITED",
+                        message,
+                        System.currentTimeMillis() + cooldownMs,
+                    )
+                }
             } else if (isTransient(error) && attempt < job.maxItemAttempts) {
-                retryRequired.set(true)
                 jobs.updateItemProgress(
                     item.itemId,
                     BatchJobItemStatus.RETRY_WAIT,
@@ -338,11 +325,40 @@ class PlaylistBatchWorker(
                     System.currentTimeMillis() + retryDelay(attempt),
                 )
             } else {
-                failItem(item, if (isTransient(error)) "ATTEMPTS_EXHAUSTED" else "PERMANENT", message)
+                val code = when {
+                    isTransient(error) -> "ATTEMPTS_EXHAUSTED"
+                    error is BatchFormatUnavailable -> "FORMAT_UNAVAILABLE"
+                    error is BatchMediaUrlRejected || error is ContentNotAvailableException -> "MEDIA_UNAVAILABLE"
+                    else -> "PERMANENT"
+                }
+                failItem(item, code, message)
             }
         } finally {
-            if (currentCoroutineContext().isActive) updateAggregateProgress(job.jobId)
+            if (currentCoroutineContext().isActive) {
+                updateTransfer(item.itemId, null)
+                updateAggregateProgress(job.jobId)
+            }
         }
+    }
+
+    private suspend fun updateTransfer(itemId: Long, progress: BatchTransferProgress?) {
+        notificationMutex.withLock {
+            if (progress == null) {
+                if (transfers.remove(itemId) == null) return
+            } else if (transfers.put(itemId, progress) == progress) {
+                return
+            }
+            publishWorkProgress()
+        }
+    }
+
+    private suspend fun publishWorkProgress() {
+        setProgress(workDataOf(
+            KEY_PROGRESS to aggregate.percent,
+            KEY_FINISHED to aggregate.finished,
+            KEY_TOTAL to aggregate.total,
+            KEY_BATCH_TRANSFERS to transfers.encodeTransfers(),
+        ))
     }
 
     private suspend fun ensureJobActive(jobId: String) {
@@ -383,13 +399,14 @@ class PlaylistBatchWorker(
                     "Matching $activePosition/${items.size}: ${activeTitle ?: "Track"}"
                 else -> "Downloading $activePosition/${items.size}: ${activeTitle ?: "Track"}"
             }
-            setProgress(androidx.work.workDataOf(KEY_PROGRESS to percent, KEY_FINISHED to finished, KEY_TOTAL to items.size))
+            aggregate = AggregateProgress(percent, finished, items.size)
+            publishWorkProgress()
             setForeground(createForegroundInfo(jobId, BatchJobStatus.RUNNING, percent, contentText))
         }
     }
 
     private suspend fun resolveVideoUrl(
-        job: com.example.musicplayer.data.local.entity.BatchJobEntity,
+        job: BatchJobEntity,
         item: BatchJobItemEntity,
         entry: com.example.musicplayer.data.local.entity.DynamicPlaylistEntryEntity,
     ): String? {
@@ -412,10 +429,7 @@ class PlaylistBatchWorker(
         ensureJobActive(job.jobId)
         val snapshot = extractionMutex.withLock {
             ensureJobActive(job.jobId)
-            if (rateLimited.get()) throw RateLimitedDownloadException("Playlist matching is paused after a provider rate limit.")
-            BatchProviderExtractionGate.remainingCooldownMillis(applicationContext).takeIf { it > 0L }?.let { remaining ->
-                throw RateLimitedDownloadException("Provider cooldown is active.", remaining)
-            }
+            checkProviderCooldown()
             matcher.findCandidates(
                 YouTubeTrackMatchInput(
                     sourceTrackId = entry.providerTrackId,
@@ -454,84 +468,44 @@ class PlaylistBatchWorker(
         return best.video.url
     }
 
-    private fun selectStream(
-        options: List<YouTubeStreamOption>,
-        preference: String,
-    ): YouTubeStreamOption? {
-        options.firstOrNull { it.id == preference }?.let { exact ->
-            if (exact.kind != StreamKind.VIDEO_ONLY ||
-                (exact.extension.equals("mp4", ignoreCase = true) && !exact.pairedAudioUrl.isNullOrBlank())
-            ) {
-                return exact
-            }
-        }
-
-        val audio = options.filter { it.kind == StreamKind.AUDIO_ONLY }
-            .sortedByDescending { it.bitrateKbps }
-        val video = options.filter {
-            it.kind == StreamKind.VIDEO_ONLY &&
-                it.extension.equals("mp4", ignoreCase = true) &&
-                !it.pairedAudioUrl.isNullOrBlank()
-        }.sortedByDescending {
-            it.resolution?.filter(Char::isDigit)?.toIntOrNull() ?: 0
-        }
-        val requestedHeight = Regex("(\\d{3,4})p", RegexOption.IGNORE_CASE)
-            .find(preference)?.groupValues?.getOrNull(1)?.toIntOrNull()
-        val wantsVideo = preference.startsWith("video", ignoreCase = true) ||
-            requestedHeight != null || preference.equals("mp4", ignoreCase = true)
-        val wantsM4a = preference.equals("m4a", ignoreCase = true) ||
-            preference.startsWith("audio_m4a", ignoreCase = true)
-        val wantsOpus = preference.equals("opus", ignoreCase = true) ||
-            preference.startsWith("audio_opus", ignoreCase = true)
-
-        return when {
-            wantsVideo -> requestedHeight?.let { height ->
-                video.firstOrNull { option ->
-                    option.resolution?.filter(Char::isDigit)?.toIntOrNull() == height
-                }
-            } ?: video.firstOrNull() ?: options.filter { it.kind == StreamKind.MUXED_VIDEO }
-                .maxByOrNull { it.resolution?.filter(Char::isDigit)?.toIntOrNull() ?: 0 }
-            wantsM4a -> audio.firstOrNull { it.extension.equals("m4a", ignoreCase = true) }
-                ?: audio.firstOrNull()
-            wantsOpus -> audio.firstOrNull { it.extension.equals("opus", ignoreCase = true) }
-                ?: audio.firstOrNull()
-            else -> audio.firstOrNull() ?: options.filter { it.kind == StreamKind.MUXED_VIDEO }
-                .maxByOrNull { it.bitrateKbps }
-        }
-    }
-
     private suspend fun downloadAndPublish(
         directory: File,
         title: String,
         identity: String,
         option: YouTubeStreamOption,
         workId: String,
+        report: suspend (BatchTransferPhase, Long, Long) -> Unit,
     ): File {
         val safeTitle = DownloadFilePublisher.sanitizeFileName(title)
+        DownloadFilePublisher.findPublishedBatchFile(directory, safeTitle, option.extension, identity, BatchAudioFile::hasAudio)?.let { return it }
         if (option.kind == StreamKind.VIDEO_ONLY && !option.pairedAudioUrl.isNullOrBlank()) {
-            val videoTemp = DownloadFilePublisher.createTemporaryFile(directory, "${workId}-video")
-            val audioTemp = DownloadFilePublisher.createTemporaryFile(directory, "${workId}-audio")
-            val muxTemp = DownloadFilePublisher.createTemporaryFile(directory, "${workId}-mux")
+            val stagedFiles = mutableListOf<File>()
+            fun stage(suffix: String): File =
+                DownloadFilePublisher.createTemporaryFile(directory, "$workId-$suffix").also { stagedFiles += it }
             try {
-                downloadToFile(option.streamUrl, videoTemp)
-                downloadToFile(option.pairedAudioUrl, audioTemp)
+                val videoTemp = stage("video")
+                val audioTemp = stage("audio")
+                val muxTemp = stage("mux")
+                downloadToFile(option.streamUrl, videoTemp, BatchTransferPhase.VIDEO, report)
+                report(BatchTransferPhase.AUDIO, 0, 0)
+                downloadToFile(option.pairedAudioUrl, audioTemp, BatchTransferPhase.AUDIO, report)
+                report(BatchTransferPhase.PROCESSING, 0, 0)
                 if (!NativeMediaMuxer.mux(videoTemp, audioTemp, muxTemp)) {
                     throw IOException("The selected video/audio streams could not be muxed into MP4.")
                 }
                 return DownloadFilePublisher.publish(
                     muxTemp, directory, safeTitle, "mp4",
-                    identityKey = identity, requireSupportedExtension = true,
+                    identityKey = identity, requireSupportedExtension = true, validateMedia = BatchAudioFile::hasAudio,
                 )
             } finally {
-                videoTemp.delete()
-                audioTemp.delete()
-                muxTemp.delete()
+                stagedFiles.forEach { it.delete() }
             }
         }
 
         val temp = DownloadFilePublisher.createTemporaryFile(directory, workId)
         try {
-            downloadToFile(option.streamUrl, temp)
+            downloadToFile(option.streamUrl, temp, BatchTransferPhase.FILE, report)
+            report(BatchTransferPhase.PROCESSING, 0, 0)
             return DownloadFilePublisher.publish(
                 temp,
                 directory,
@@ -539,73 +513,35 @@ class PlaylistBatchWorker(
                 option.extension,
                 identityKey = identity,
                 requireSupportedExtension = true,
+                validateMedia = BatchAudioFile::hasAudio,
             )
         } finally {
             temp.delete()
         }
     }
 
-    private suspend fun downloadToFile(url: String, target: File) {
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", OkHttpDownloader.DESKTOP_USER_AGENT)
-            .build()
-        val response = try {
-            OkHttpDownloader.sharedClient.newCall(request).execute()
-        } catch (error: IOException) {
-            if (isStopped || !currentCoroutineContext().isActive) {
-                throw CancellationException("Batch download was cancelled.").apply { initCause(error) }
-            }
-            throw TransientBatchDownloadException("Network request failed during batch download.", error)
-        }
-        response.use {
-            if (it.code == 429) {
-                val retryAfterMs = RetryAfterParser.parseMillis(
-                    it.header("Retry-After"),
-                    System.currentTimeMillis(),
-                )
-                throw RateLimitedDownloadException("HTTP 429 from media host.", retryAfterMs)
-            }
-            if (it.code == 408 || it.code in 500..599) {
-                throw TransientBatchDownloadException("HTTP ${it.code} while downloading media.")
-            }
-            if (!it.isSuccessful) throw IOException("HTTP ${it.code} while downloading media.")
-            val body = it.body ?: throw IOException("Media host returned an empty response.")
-            val expectedLength = body.contentLength()
-            var downloaded = 0L
-            var completed = false
-            try {
-                body.byteStream().use { input ->
-                    FileOutputStream(target).use { output ->
-                        val buffer = ByteArray(IO_BUFFER_BYTES)
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            if (isStopped) throw CancellationException("Batch download was stopped.")
-                            val count = try {
-                                input.read(buffer)
-                            } catch (error: IOException) {
-                                if (isStopped || !currentCoroutineContext().isActive) {
-                                    throw CancellationException("Batch download was cancelled.").apply { initCause(error) }
-                                }
-                                throw TransientBatchDownloadException("Media stream was interrupted.", error)
-                            }
-                            if (count < 0) break
-                            output.write(buffer, 0, count)
-                            downloaded += count
-                        }
-                        output.flush()
-                        output.fd.sync()
-                    }
+    private suspend fun downloadToFile(
+        url: String,
+        target: File,
+        phase: BatchTransferPhase,
+        report: suspend (BatchTransferPhase, Long, Long) -> Unit,
+    ) {
+        val jobContext = currentCoroutineContext()
+        var lastUpdate = 0L
+        downloadBatchMedia(
+            OkHttpDownloader.sharedClient, url, target,
+            checkActive = {
+                jobContext.ensureActive()
+                if (isStopped) throw CancellationException("Batch download was stopped.")
+            },
+            onBytes = { bytes, total ->
+                val now = SystemClock.elapsedRealtime()
+                if (bytes == 0L || bytes == total || now - lastUpdate >= NOTIFICATION_UPDATE_INTERVAL_MS) {
+                    lastUpdate = now
+                    report(phase, bytes, total)
                 }
-                if (downloaded <= 0L) throw IOException("Downloaded media was empty.")
-                if (expectedLength > 0L && downloaded != expectedLength) {
-                    throw TransientBatchDownloadException("Media transfer ended before all bytes arrived.")
-                }
-                completed = true
-            } finally {
-                if (!completed) target.delete()
-            }
-        }
+            },
+        )
     }
 
     private suspend fun failItem(item: BatchJobItemEntity, code: String, message: String) {
@@ -633,7 +569,7 @@ class PlaylistBatchWorker(
         generateSequence(error) { it.cause }.any {
             it is ReCaptchaException ||
                 it is RateLimitedDownloadException ||
-                it.message.orEmpty().contains("429") ||
+                rateLimitStatusPattern.containsMatchIn(it.message.orEmpty()) ||
                 it.message.orEmpty().contains("captcha", ignoreCase = true) ||
                 it.message.orEmpty().contains("rate limit", ignoreCase = true)
         }
@@ -690,13 +626,15 @@ class PlaylistBatchWorker(
         }
     }
 
-    private class TransientBatchDownloadException(message: String, cause: Throwable? = null) :
-        IOException(message, cause)
+    private fun checkProviderCooldown() {
+        val remaining = BatchProviderExtractionGate.remainingCooldownMillis(applicationContext)
+        if (rateLimited.get() || remaining > 0L) {
+            throw RateLimitedDownloadException("Provider cooldown is active.", remaining, alreadyPaused = true)
+        }
+    }
 
-    private class RateLimitedDownloadException(
-        message: String,
-        val retryAfterMs: Long? = null,
-    ) : IOException(message)
+    private fun BatchJobItemEntity.inRateLimitCooldown(now: Long): Boolean =
+        status == BatchJobItemStatus.RETRY_WAIT && lastErrorCode == "RATE_LIMITED" && (nextRetryAt ?: 0L) > now
 
     companion object {
         const val KEY_JOB_ID = "batch_job_id"
@@ -707,12 +645,21 @@ class PlaylistBatchWorker(
         const val KEY_TOTAL = "batch_total_items"
         private const val MIN_AUTO_MATCH_SCORE = 0.72
         private const val NOTIFICATION_UPDATE_INTERVAL_MS = 250L
-        private const val IO_BUFFER_BYTES = 64 * 1024
         private const val BASE_RETRY_MS = 30_000L
         private const val MAX_RETRY_MS = 30 * 60 * 1_000L
         private const val RATE_LIMIT_RETRY_MS = 60_000L
         private const val MIN_RATE_LIMIT_RETRY_MS = 1_000L
-        private const val MAX_RATE_LIMIT_RETRY_SECONDS = 6 * 60 * 60L
+        private val rateLimitStatusPattern = Regex("\\b(?:HTTP|status)\\s+429\\b", RegexOption.IGNORE_CASE)
+        private val pendingStatuses = setOf(
+            BatchJobItemStatus.PENDING,
+            BatchJobItemStatus.QUEUED,
+            BatchJobItemStatus.RETRY_WAIT,
+        )
+        private val inProgressStatuses = setOf(
+            BatchJobStatus.QUEUED,
+            BatchJobStatus.RUNNING,
+            BatchJobStatus.PAUSED_RATE_LIMITED,
+        )
         private const val MAX_ERROR_MESSAGE_LENGTH = 400
     }
 }

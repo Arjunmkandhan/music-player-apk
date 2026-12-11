@@ -130,6 +130,40 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
+    fun createWithTracksPreservesSelectionOrderAndRollsBackOnMissingMedia() = runBlocking {
+        val audio = MediaItemEntity(
+            filePath = "/Music/track.mp3",
+            folderPath = "/Music",
+            title = "Track",
+            artist = "",
+            album = "",
+            durationMs = 1000,
+            sizeBytes = 100,
+            dateAddedSec = 1,
+            mediaType = MediaType.AUDIO,
+        )
+        val audioId = database.mediaDao().upsert(audio)
+        val videoId = database.mediaDao().upsert(audio.copy(
+            filePath = "/Movies/clip.mp4",
+            folderPath = "/Movies",
+            title = "Clip",
+            mediaType = MediaType.VIDEO,
+        ))
+        val dao = database.playlistDao()
+        val created = PlaylistEntity(name = "Selection", createdAt = 1)
+
+        assertEquals(2, dao.createWithTracks(created, listOf(videoId, audioId, videoId)))
+        val playlist = dao.observePlaylists().first().single()
+        assertEquals(listOf(videoId, audioId), dao.getTrackIds(playlist.playlistId))
+
+        val failure = runCatching {
+            dao.createWithTracks(created.copy(name = "Failed selection"), listOf(audioId, Long.MAX_VALUE))
+        }.exceptionOrNull()
+        assertTrue(failure is SQLiteConstraintException)
+        assertEquals(listOf("Selection"), dao.observePlaylists().first().map { it.name })
+    }
+
+    @Test
     fun playbackHistoryDaoRecordsAndClearsSnapshots() = runBlocking {
         val dao = database.playbackHistoryDao()
         dao.recordPlayback(

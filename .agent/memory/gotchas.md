@@ -7,9 +7,15 @@
 - File traversal, metadata extraction, Room/network/mux work off Main; preserve cancellation and service lifecycle.
 - Room v3 additive migration adds playback_history; preserve snapshots 1–3 and migration tests. Never destructive fallback.
 - Playlist reorder must be a complete unique permutation; membership removal must not delete media.
-- Separate single-download and batch paths; stage downloads before publishing; do not expose partial files.
+- Remote batch transfers use direct-file streams. BatchAudioFile checks for an audio sample before publication, reuse and playback. Single downloads have a separate path.
 - Remote import is public/zero-login, no cookies/credentials; max 100 occurrences. Incomplete manifests only add/reactivate, never archive absent tracks or advance full-sync timestamp.
+- Only explicit full-manifest reconciliation advances the remote sync timestamp. Worker completion records transfer status.
+- Room owns durable remote item state. WorkManager progress carries only current transfer snapshots keyed by item ID and attempt.
 - Ordered/custom/metadata display, explicit Sync, Archive/Purge are separate; no background remote polling; no destructive purge without confirmation.
 - Preserve current player/queue contracts and frozen model definitions in source; old contract snapshot available in docs/HISTORY.md.
+- Browse can rename, move or delete ordinary folders. Managed download folders retain their configured paths, and active playlist downloads guard their files.
+- Android instantiates manifest providers before the launcher activity. Register `BrowseFileProvider` and preserve its private `browse-files` authority and URI grants.
+- Video-as-audio is recorded per Media3 item. PlaybackService disables video for that item and restores video selection on later items.
+- Video settings read the loop range, timer deadline and active audio effects from VideoPlaybackFeatures through the current session.
 - Hosted CI runs JVM/lint/debug/release/instrumentation APK compilation; no emulator execution. Device acceptance is user-owned.
 - Beta merge is not stable certification; BATCH-14 abandoned; no stable tag or release authorized.

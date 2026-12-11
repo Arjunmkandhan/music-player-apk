@@ -12,7 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.Dispatchers
@@ -28,8 +28,11 @@ import com.example.musicplayer.download.DownloadRepository
 import com.example.musicplayer.download.BatchJobRepository
 import com.example.musicplayer.ui.dynamicplaylists.DynamicPlaylistViewModel
 import com.example.musicplayer.player.PlayerController
+import com.example.musicplayer.player.PlaybackControllerOwner
+import androidx.lifecycle.ViewModelProvider
 import com.example.musicplayer.ui.components.PermissionGate
 import com.example.musicplayer.ui.navigation.AppNavGraph
+import com.example.musicplayer.ui.browse.BrowseViewModel
 import com.example.musicplayer.ui.playlists.PlaylistViewModel
 import com.example.musicplayer.ui.songs.SongsViewModel
 import com.example.musicplayer.ui.videos.VideosViewModel
@@ -57,13 +60,13 @@ class MainActivity : ComponentActivity() {
         val youTubeRepository = YouTubeRepository()
         val spotifyTrackMetadataRepository = SpotifyTrackMetadataRepository()
         val downloadRepository = DownloadRepository.create(appContext)
-        playerController = PlayerController(appContext)
+        playerController = ViewModelProvider(this)[PlaybackControllerOwner::class.java].controller
         val settingsRepository = AppSettingsRepository(appContext)
 
         setContent {
-            val themeMode by settingsRepository.themeMode.collectAsState()
-            val defaultShuffle by settingsRepository.defaultShuffle.collectAsState()
-            val defaultRepeatMode by settingsRepository.defaultRepeatMode.collectAsState()
+            val themeMode by settingsRepository.themeMode.collectAsStateWithLifecycle()
+            val defaultShuffle by settingsRepository.defaultShuffle.collectAsStateWithLifecycle()
+            val defaultRepeatMode by settingsRepository.defaultRepeatMode.collectAsStateWithLifecycle()
             val darkTheme = when (themeMode) {
                 AppThemeMode.SYSTEM -> isSystemInDarkTheme()
                 AppThemeMode.DARK -> true
@@ -154,6 +157,12 @@ class MainActivity : ComponentActivity() {
                 ) {
                     AppNavGraph(
                         songsViewModel = songsViewModel,
+                        browseViewModel = {
+                            viewModel(
+                                viewModelStoreOwner = this@MainActivity,
+                                factory = BrowseViewModel.factory(appContext, database, mediaRepository, playerController),
+                            )
+                        },
                         videosViewModel = videosViewModel,
                         playlistViewModel = playlistViewModel,
                         youTubeViewModel = youTubeViewModel,
@@ -168,10 +177,4 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onDestroy() {
-        if (::playerController.isInitialized) {
-            playerController.close()
-        }
-        super.onDestroy()
-    }
 }

@@ -15,6 +15,8 @@ import com.example.musicplayer.data.local.entity.MediaItemEntity
 import com.example.musicplayer.data.source.SourceProvider
 import kotlinx.coroutines.flow.Flow
 
+data class RemotePlaylistSummary(val playlistId: Long, val name: String, val trackCount: Int)
+
 /** Persistence operations for remote playlist metadata and per-occurrence manifest rows. */
 @Dao
 interface DynamicPlaylistDao {
@@ -27,6 +29,9 @@ interface DynamicPlaylistDao {
     @Query("SELECT * FROM dynamic_playlists WHERE playlist_id = :playlistId LIMIT 1")
     suspend fun getPlaylist(playlistId: Long): DynamicPlaylistEntity?
 
+    @Query("SELECT * FROM dynamic_playlists WHERE playlist_id = :playlistId LIMIT 1")
+    fun observePlaylist(playlistId: Long): Flow<DynamicPlaylistEntity?>
+
     @Query(
         "SELECT * FROM dynamic_playlists " +
             "WHERE provider = :provider AND remote_playlist_id = :remotePlaylistId LIMIT 1",
@@ -38,6 +43,14 @@ interface DynamicPlaylistDao {
 
     @Query("SELECT * FROM dynamic_playlists ORDER BY created_at DESC, playlist_id DESC")
     fun observePlaylists(): Flow<List<DynamicPlaylistEntity>>
+
+    @Query(
+        "SELECT p.playlist_id AS playlistId, p.display_name AS name, COUNT(e.entry_id) AS trackCount " +
+            "FROM dynamic_playlists p LEFT JOIN dynamic_playlist_entries e " +
+            "ON e.playlist_id = p.playlist_id AND e.state = 'ACTIVE' " +
+            "GROUP BY p.playlist_id ORDER BY p.created_at DESC, p.playlist_id DESC",
+    )
+    fun observePlaylistSummaries(): Flow<List<RemotePlaylistSummary>>
 
     @Query("SELECT * FROM dynamic_playlists ORDER BY created_at DESC, playlist_id DESC")
     suspend fun getAllPlaylists(): List<DynamicPlaylistEntity>
@@ -115,6 +128,13 @@ interface DynamicPlaylistDao {
     suspend fun getPlayableMedia(playlistId: Long): List<MediaItemEntity>
 
     @Query(
+        "SELECT DISTINCT media_items.* FROM dynamic_playlist_entries " +
+            "INNER JOIN media_items ON media_items.media_id = dynamic_playlist_entries.media_id " +
+            "WHERE dynamic_playlist_entries.playlist_id = :playlistId AND dynamic_playlist_entries.state = 'ACTIVE'",
+    )
+    fun observeActiveMedia(playlistId: Long): Flow<List<MediaItemEntity>>
+
+    @Query(
         "SELECT entry_id FROM dynamic_playlist_entries " +
             "WHERE playlist_id = :playlistId AND state = 'ACTIVE' " +
             "ORDER BY custom_position ASC, entry_id ASC",
@@ -162,12 +182,6 @@ interface DynamicPlaylistDao {
     }
 
     @Query(
-        "UPDATE dynamic_playlists SET last_successful_sync_at = :syncedAt, updated_at = :syncedAt " +
-            "WHERE playlist_id = :playlistId",
-    )
-    suspend fun updateLastSuccessfulSync(playlistId: Long, syncedAt: Long)
-
-    @Query(
         "UPDATE dynamic_playlists SET ordered_enabled = :orderedEnabled, " +
             "dynamic_sync_enabled = :dynamicSyncEnabled, updated_at = :updatedAt " +
             "WHERE playlist_id = :playlistId",
@@ -178,6 +192,12 @@ interface DynamicPlaylistDao {
         dynamicSyncEnabled: Boolean,
         updatedAt: Long,
     ): Int
+
+    @Query("UPDATE dynamic_playlists SET ordered_enabled = :sourceOrder, updated_at = :now WHERE playlist_id = :playlistId")
+    suspend fun updateOrderPreference(playlistId: Long, sourceOrder: Boolean, now: Long)
+
+    @Query("UPDATE dynamic_playlists SET dynamic_sync_enabled = :enabled, updated_at = :now WHERE playlist_id = :playlistId")
+    suspend fun updateSyncPreference(playlistId: Long, enabled: Boolean, now: Long)
 
     @Query("SELECT COUNT(*) FROM dynamic_playlists")
     suspend fun countPlaylists(): Int

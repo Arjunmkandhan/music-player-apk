@@ -1,7 +1,10 @@
 package com.example.musicplayer.ui.dynamicplaylists
 
-// Context: Remote playlist list, detail and management interactions.
+// Context: Remote playlist list, bulk deletion and import.
 
+import com.example.musicplayer.ui.components.collectWhileStarted
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,19 +19,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.Checkbox
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Divider
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,173 +41,129 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.musicplayer.data.local.entity.MediaItemModel
-import kotlinx.coroutines.launch
-import com.example.musicplayer.data.local.entity.BatchJobEntity
-import com.example.musicplayer.data.local.entity.BatchJobItemEntity
-import com.example.musicplayer.data.local.entity.BatchJobItemStatus
 import com.example.musicplayer.data.local.entity.BatchJobStatus
-import com.example.musicplayer.data.local.entity.DynamicPlaylistEntity
-import com.example.musicplayer.data.local.entity.DynamicPlaylistEntryEntity
 import com.example.musicplayer.data.source.PlaylistManifest
 import com.example.musicplayer.data.source.SourceProvider
-import com.example.musicplayer.download.DynamicPlaylistArchiveStats
-import com.example.musicplayer.download.DynamicPlaylistFolderAvailability
-import com.example.musicplayer.download.DynamicPlaylistIntegrityReport
+import com.example.musicplayer.ui.playlists.PlaylistSummaryRow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DynamicPlaylistsScreen(
+internal fun RemotePlaylistSection(
     viewModel: DynamicPlaylistViewModel,
-    onBack: () -> Unit,
     onPlaylistClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val playlists by viewModel.playlists.collectAsState()
-    val jobs by viewModel.jobs.collectAsState()
-    val preview by viewModel.preview.collectAsState()
-    val message by viewModel.message.collectAsState()
-    var showImport by remember { mutableStateOf(false) }
-    var selectionMode by remember { mutableStateOf(false) }
-    var selectedPlaylistIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
-    var showDeleteConfirmation by remember { mutableStateOf(false) }
-    val snackbarHostState = remember { SnackbarHostState() }
+    val playlists by remember(viewModel) { viewModel.observePlaylistSummaries() }.collectWhileStarted(emptyList())
+    val preview by viewModel.preview.collectWhileStarted(PlaylistPreviewState())
+    val message by viewModel.message.collectWhileStarted(null)
+    var showImport by rememberSaveable { mutableStateOf(false) }
+    var selectionMode by rememberSaveable { mutableStateOf(false) }
+    var selection by rememberSaveable { mutableStateOf<List<Long>>(emptyList()) }
+    var showDeleteConfirmation by rememberSaveable { mutableStateOf(false) }
+    val snackbarHost = remember { SnackbarHostState() }
+    val selectedPlaylists = playlists.filter { it.playlistId in selection }
 
+    fun endSelection() {
+        selectionMode = false
+        selection = emptyList()
+    }
+
+    BackHandler(enabled = selectionMode && !showImport && !showDeleteConfirmation, onBack = ::endSelection)
     LaunchedEffect(message) {
         val current = message ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(current)
+        snackbarHost.showSnackbar(current)
         viewModel.clearMessage()
     }
 
     Scaffold(
-        modifier = modifier.fillMaxSize(),
-        topBar = {
-            TopAppBar(
-                title = { Text("Remote playlists") },
-                navigationIcon = {
-                    TextButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {
-                    if (playlists.isNotEmpty()) {
-                        TextButton(onClick = {
-                            selectionMode = !selectionMode
-                            selectedPlaylistIds = emptySet()
-                        }) { Text(if (selectionMode) "Cancel" else "Select") }
-                    }
-                    IconButton(onClick = { showImport = true }) {
-                        Icon(Icons.Rounded.Link, contentDescription = "Import remote playlist")
-                    }
-                },
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        floatingActionButton = {
-            Button(onClick = { showImport = true }) { Text("Import playlist") }
-        },
+        modifier = modifier,
+        snackbarHost = { SnackbarHost(snackbarHost) },
     ) { padding ->
-        if (playlists.isEmpty()) {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(28.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.height(12.dp))
-                Text("No remote playlists yet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Import a public Spotify, YouTube, or YouTube Music playlist. Tracks are previewed before any download is queued.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(18.dp))
-                Button(onClick = { showImport = true }) { Text("Import playlist") }
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                if (selectionMode) {
+                    TextButton(onClick = ::endSelection) { Text("Cancel") }
+                    TextButton(onClick = {
+                        selection = if (selectedPlaylists.size == playlists.size) emptyList()
+                        else playlists.map { it.playlistId }
+                    }) { Text(if (selectedPlaylists.size == playlists.size) "Clear all" else "Select all") }
+                    Spacer(Modifier.weight(1f))
+                    IconButton(
+                        enabled = selectedPlaylists.isNotEmpty(),
+                        onClick = { showDeleteConfirmation = true },
                     ) {
-                        Text(
-                            if (selectionMode) "${selectedPlaylistIds.size} selected" else "Your remote playlists",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        if (selectionMode) {
-                            TextButton(
-                                onClick = { selectedPlaylistIds = if (selectedPlaylistIds.size == playlists.size) emptySet() else playlists.map { it.playlistId }.toSet() },
-                            ) { Text(if (selectedPlaylistIds.size == playlists.size) "Clear all" else "Select all") }
-                        }
+                        Icon(Icons.Rounded.Delete, "Delete ${selectedPlaylists.size} selected playlists")
                     }
-                    if (selectionMode && selectedPlaylistIds.isNotEmpty()) {
-                        Button(onClick = { showDeleteConfirmation = true }, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Rounded.Delete, contentDescription = null)
-                            Spacer(Modifier.size(8.dp))
-                            Text("Delete ${selectedPlaylistIds.size} selected")
-                        }
+                } else {
+                    if (playlists.isNotEmpty()) {
+                        TextButton(onClick = { selectionMode = true }) { Text("Select") }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { showImport = true }) {
+                        Icon(Icons.Rounded.Link, contentDescription = "Import remote playlist")
+                        Spacer(Modifier.size(8.dp))
+                        Text("Import playlist")
                     }
                 }
-                items(playlists, key = { it.playlistId }) { playlist ->
-                    val latest = jobs.filter { it.dynamicPlaylistId == playlist.playlistId }.maxByOrNull { it.createdAt }
-                    DynamicPlaylistCard(
-                        playlist = playlist,
-                        latestJob = latest,
-                        selectionMode = selectionMode,
-                        selected = playlist.playlistId in selectedPlaylistIds,
-                        onToggleSelection = {
-                            selectedPlaylistIds = if (playlist.playlistId in selectedPlaylistIds) {
-                                selectedPlaylistIds - playlist.playlistId
-                            } else selectedPlaylistIds + playlist.playlistId
-                        },
-                        onClick = { onPlaylistClick(playlist.playlistId) },
-                    )
+            }
+
+            if (playlists.isEmpty()) {
+                Text("No remote playlists yet", Modifier.padding(24.dp), style = MaterialTheme.typography.bodyMedium)
+            } else {
+                LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+                    items(playlists, key = { it.playlistId }) { playlist ->
+                        val selected = playlist.playlistId in selection
+                        val toggle = {
+                            selection = if (selected) selection - playlist.playlistId else selection + playlist.playlistId
+                        }
+                        val selectionControl: (@Composable () -> Unit)? = if (selectionMode) {
+                            { Checkbox(checked = selected, onCheckedChange = null) }
+                        } else null
+                        PlaylistSummaryRow(
+                            name = playlist.name,
+                            trackCount = playlist.trackCount,
+                            onClick = { if (selectionMode) toggle() else onPlaylistClick(playlist.playlistId) },
+                            selected = if (selectionMode) selected else null,
+                            trailingContent = selectionControl,
+                        )
+                    }
                 }
             }
         }
     }
 
     if (showDeleteConfirmation) {
-        val selectedNames = playlists.filter { it.playlistId in selectedPlaylistIds }.map { it.displayName }
         AlertDialog(
             onDismissRequest = { showDeleteConfirmation = false },
             title = { Text("Delete selected remote playlists?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("This permanently removes ${selectedPlaylistIds.size} playlist(s), their imported track records, and their batch-job history.")
-                    Text("Downloaded audio files are not automatically deleted.")
-                    selectedNames.take(5).forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
-                    if (selectedNames.size > 5) Text("And ${selectedNames.size - 5} more…")
+                    Text("This removes ${selectedPlaylists.size} playlists, their track lists and download history. Downloaded audio files are kept.")
+                    selectedPlaylists.take(5).forEach { Text(it.name, style = MaterialTheme.typography.bodySmall) }
+                    if (selectedPlaylists.size > 5) Text("And ${selectedPlaylists.size - 5} more…")
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    val ids = selectedPlaylistIds
+                Button(enabled = selectedPlaylists.isNotEmpty(), onClick = {
                     showDeleteConfirmation = false
-                    selectionMode = false
-                    selectedPlaylistIds = emptySet()
-                    viewModel.deleteRemotePlaylists(ids)
+                    viewModel.deleteRemotePlaylists(selectedPlaylists.map { it.playlistId }.toSet())
+                    endSelection()
                 }) { Text("Delete permanently") }
             },
             dismissButton = { TextButton(onClick = { showDeleteConfirmation = false }) { Text("Cancel") } },
@@ -234,41 +186,6 @@ fun DynamicPlaylistsScreen(
     }
 }
 
-@Composable
-private fun DynamicPlaylistCard(
-    playlist: DynamicPlaylistEntity,
-    latestJob: BatchJobEntity?,
-    selectionMode: Boolean,
-    selected: Boolean,
-    onToggleSelection: () -> Unit,
-    onClick: () -> Unit,
-) {
-    Card(
-        onClick = { if (selectionMode) onToggleSelection() else onClick() },
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(playlist.displayName, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                if (selectionMode) {
-                    Checkbox(checked = selected, onCheckedChange = { onToggleSelection() })
-                }
-            }
-            Text(
-                "${providerLabel(playlist.provider)} • ${latestJob?.status?.displayName() ?: "Not imported yet"}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(playlist.canonicalUrl, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(if (playlist.orderedEnabled) "Source order preference" else "Custom order preference", style = MaterialTheme.typography.labelMedium)
-                Text(if (playlist.dynamicSyncEnabled) "Dynamic sync enabled" else "Manual import", style = MaterialTheme.typography.labelMedium)
-            }
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PlaylistImportDialog(
@@ -277,7 +194,7 @@ private fun PlaylistImportDialog(
     onDismiss: () -> Unit,
     onImported: (Long) -> Unit,
 ) {
-    val options by viewModel.options.collectAsState()
+    val options by viewModel.options.collectWhileStarted(PlaylistImportOptions())
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Import a remote playlist") },
@@ -412,430 +329,12 @@ private fun SettingSwitch(title: String, checked: Boolean, onCheckedChange: (Boo
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun DynamicPlaylistDetailScreen(
-    playlistId: Long,
-    viewModel: DynamicPlaylistViewModel,
-    onBack: () -> Unit,
-    onPlayTracks: (List<MediaItemModel>, Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val detail by viewModel.observeJobDetail(playlistId).collectAsState(initial = PlaylistJobDetailState())
-    val syncingPlaylistIds by viewModel.syncingPlaylistIds.collectAsState()
-    val isSyncing = playlistId in syncingPlaylistIds
-    val syncPhases by viewModel.syncPhases.collectAsState()
-    val syncPhase = syncPhases[playlistId]
-    val playlist = detail.playlist
-    val archiveStats by viewModel.archiveStats.collectAsState()
-    val integrityReports by viewModel.integrityReports.collectAsState()
-    val maintenanceStats = archiveStats[playlistId]
-    val integrityReport = integrityReports[playlistId]
-    var showPurgeConfirmation by remember(playlistId) { mutableStateOf(false) }
-    LaunchedEffect(playlistId, detail.entries.size) { viewModel.refreshMaintenance(playlistId) }
-    val latestJob = detail.jobs.maxByOrNull { it.createdAt }
-    val items by (latestJob?.let { viewModel.observeItems(it.jobId) }
-        ?: kotlinx.coroutines.flow.flowOf(emptyList<BatchJobItemEntity>())).collectAsState(initial = emptyList())
-    var selectedSort by remember(playlistId) { mutableStateOf(DynamicPlaylistSort.PLAYLIST) }
-    val displayedEntries = remember(detail.entries, playlist?.orderedEnabled, selectedSort) {
-        sortDynamicPlaylistEntries(detail.entries, playlist?.orderedEnabled ?: true, selectedSort)
-    }
-    val scope = rememberCoroutineScope()
-
-    val playFrom: (Long?) -> Unit = { startEntryId ->
-        scope.launch {
-            val queue = viewModel.loadPlaybackQueue(playlistId, displayedEntries, startEntryId)
-            if (queue.tracks.isNotEmpty()) {
-                onPlayTracks(queue.tracks, queue.startIndex)
-            }
-        }
-    }
-
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        topBar = {
-            TopAppBar(
-                title = { Text(playlist?.displayName ?: "Playlist details", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    TextButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        if (playlist == null) {
-            Text("Playlist not found.", modifier = Modifier.padding(padding).padding(24.dp))
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item {
-                    ArchiveAndIntegrityCard(
-                        stats = maintenanceStats,
-                        integrity = integrityReport,
-                        onPurge = { showPurgeConfirmation = true },
-                        onRecreateFolder = { viewModel.recreatePlaylistFolder(playlistId) },
-                    )
-                    PlaylistPreferences(
-                        playlist = playlist,
-                        viewModel = viewModel,
-                        selectedSort = selectedSort,
-                        onSortChange = { selectedSort = it },
-                    )
-                    Button(
-                        onClick = { viewModel.syncPlaylist(playlistId) },
-                        enabled = playlist.dynamicSyncEnabled && !isSyncing,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        if (isSyncing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                            )
-                            Spacer(Modifier.size(8.dp))
-                        }
-                        Text(
-                            when (syncPhase) {
-                                com.example.musicplayer.download.DynamicPlaylistSyncPhase.CHECKING_LOCAL_STATE -> "Checking playlist…"
-                                com.example.musicplayer.download.DynamicPlaylistSyncPhase.FETCHING_MANIFEST -> "Fetching complete playlist…"
-                                com.example.musicplayer.download.DynamicPlaylistSyncPhase.VALIDATING_MANIFEST -> "Validating playlist…"
-                                com.example.musicplayer.download.DynamicPlaylistSyncPhase.RECONCILING -> "Updating playlist…"
-                                com.example.musicplayer.download.DynamicPlaylistSyncPhase.ENQUEUING_DOWNLOADS -> "Queueing new tracks…"
-                                else -> if (playlist.dynamicSyncEnabled) "Sync now" else "Enable Dynamic Sync to sync"
-                            },
-                        )
-                    }
-                    if (displayedEntries.any { it.mediaId != null }) {
-                        Button(
-                            onClick = { playFrom(null) },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                            Spacer(Modifier.size(8.dp))
-                            Text("Play downloaded tracks")
-                        }
-                    }
-                    if (latestJob != null) {
-                        JobSummary(latestJob, items)
-                        JobActions(latestJob, viewModel)
-                    }
-                }
-                items(displayedEntries, key = { it.entryId }) { entry ->
-                    val jobItem = items.firstOrNull { it.entryId == entry.entryId }
-                    val customReorderEnabled = !playlist.orderedEnabled && selectedSort == DynamicPlaylistSort.PLAYLIST
-                    val index = displayedEntries.indexOfFirst { it.entryId == entry.entryId }
-                    BatchEntryRow(
-                        entry = entry,
-                        jobItem = jobItem,
-                        viewModel = viewModel,
-                        jobId = latestJob?.jobId,
-                        canRetry = latestJob?.status in setOf(BatchJobStatus.COMPLETED_WITH_ERRORS, BatchJobStatus.FAILED),
-                        onPlay = { playFrom(entry.entryId) },
-                        canMoveUp = customReorderEnabled && index > 0,
-                        canMoveDown = customReorderEnabled && index < displayedEntries.lastIndex,
-                        onMoveUp = {
-                            val reordered = displayedEntries.toMutableList()
-                            reordered.add(index - 1, reordered.removeAt(index))
-                            viewModel.reorderCustomEntries(playlistId, reordered.map { it.entryId })
-                        },
-                        onMoveDown = {
-                            val reordered = displayedEntries.toMutableList()
-                            reordered.add(index + 1, reordered.removeAt(index))
-                            viewModel.reorderCustomEntries(playlistId, reordered.map { it.entryId })
-                        },
-                    )
-                }
-                if (displayedEntries.isEmpty()) {
-                    item { Text("No playlist tracks have been imported yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                }
-            }
-        }
-    }
-    if (showPurgeConfirmation && maintenanceStats != null) {
-        AlertDialog(
-            onDismissRequest = { showPurgeConfirmation = false },
-            title = { Text("Permanently purge archived tracks?") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("${maintenanceStats.archivedOccurrences} archived occurrences • ${maintenanceStats.uniqueFiles} unique files")
-                    Text("Storage represented: ${formatArchiveBytes(maintenanceStats.totalBytes)}")
-                    Text("${maintenanceStats.sharedFiles} files are referenced by another playlist and will be retained.")
-                    if (maintenanceStats.missingFiles > 0) Text("${maintenanceStats.missingFiles} files are already missing; their stale archive mappings can be cleaned.")
-                    Text("Files outside this playlist's managed folder are never deleted.")
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    showPurgeConfirmation = false
-                    viewModel.purgeArchived(playlistId)
-                }) { Text("Purge archive") }
-            },
-            dismissButton = { TextButton(onClick = { showPurgeConfirmation = false }) { Text("Cancel") } },
-        )
-    }
-}
-
-@Composable
-private fun ArchiveAndIntegrityCard(
-    stats: DynamicPlaylistArchiveStats?,
-    integrity: DynamicPlaylistIntegrityReport?,
-    onPurge: () -> Unit,
-    onRecreateFolder: () -> Unit,
-) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text("Archive & storage", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            if (stats == null) {
-                Text("Checking archived tracks…", style = MaterialTheme.typography.bodySmall)
-            } else {
-                Text("${stats.archivedOccurrences} archived tracks • ${formatArchiveBytes(stats.totalBytes)}")
-                Text("${stats.sharedFiles} shared files protected • ${stats.missingFiles} already missing",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (!stats.storageAccessAvailable) {
-                    Text("Full storage access is required to inspect or purge archived files.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                }
-                OutlinedButton(onClick = onPurge, enabled = stats.archivedOccurrences > 0 && stats.storageAccessAvailable, modifier = Modifier.fillMaxWidth()) {
-                    Text("Review and purge archive")
-                }
-            }
-            integrity?.let { report ->
-                val folderText = when (report.folderAvailability) {
-                    DynamicPlaylistFolderAvailability.AVAILABLE -> "Playlist folder available"
-                    DynamicPlaylistFolderAvailability.MISSING -> "Playlist folder is missing"
-                    DynamicPlaylistFolderAvailability.UNKNOWN -> "Playlist folder access is unknown"
-                }
-                Text(folderText, style = MaterialTheme.typography.bodySmall,
-                    color = if (report.folderAvailability == DynamicPlaylistFolderAvailability.MISSING) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-                if (report.folderAvailability == DynamicPlaylistFolderAvailability.MISSING) {
-                    OutlinedButton(onClick = onRecreateFolder, modifier = Modifier.fillMaxWidth()) {
-                        Text("Recreate playlist folder")
-                    }
-                }
-                Text("Integrity: ${report.mismatchedJobEntryMappings} job links • ${report.completedItemsWithMissingFiles} missing outputs • ${report.invalidEntryMediaLinks} invalid media links",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (report.folderAvailability == DynamicPlaylistFolderAvailability.UNKNOWN) {
-                    Text("Storage may be inaccessible. Playlist metadata and media were left untouched.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-    }
-}
-
-private fun formatArchiveBytes(bytes: Long): String = when {
-    bytes < 1024L -> "$bytes B"
-    bytes < 1024L * 1024L -> "%.1f KB".format(bytes / 1024.0)
-    bytes < 1024L * 1024L * 1024L -> "%.1f MB".format(bytes / (1024.0 * 1024.0))
-    else -> "%.2f GB".format(bytes / (1024.0 * 1024.0 * 1024.0))
-}
-
-
-@Composable
-private fun PlaylistPreferences(
-    playlist: DynamicPlaylistEntity,
-    viewModel: DynamicPlaylistViewModel,
-    selectedSort: DynamicPlaylistSort,
-    onSortChange: (DynamicPlaylistSort) -> Unit,
-) {
-    var dynamic by remember(playlist.playlistId, playlist.dynamicSyncEnabled) {
-        mutableStateOf(playlist.dynamicSyncEnabled)
-    }
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Playback order", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TextButton(onClick = {
-                    viewModel.updatePlaylistPreferences(playlist.playlistId, true, dynamic)
-                    onSortChange(DynamicPlaylistSort.PLAYLIST)
-                }) { Text(if (playlist.orderedEnabled) "✓ Source" else "Source") }
-                TextButton(onClick = {
-                    viewModel.updatePlaylistPreferences(playlist.playlistId, false, dynamic)
-                    onSortChange(DynamicPlaylistSort.PLAYLIST)
-                }) { Text(if (!playlist.orderedEnabled) "✓ Custom" else "Custom") }
-            }
-            Text("Temporary sort", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                listOf(
-                    "Title" to DynamicPlaylistSort.TITLE,
-                    "Artist" to DynamicPlaylistSort.CREATOR,
-                    "Duration" to DynamicPlaylistSort.DURATION,
-                ).forEach { (label, sort) ->
-                    TextButton(onClick = { onSortChange(sort) }) {
-                        Text(if (selectedSort == sort) "✓ $label" else label)
-                    }
-                }
-            }
-            Text(
-                if (selectedSort == DynamicPlaylistSort.PLAYLIST) {
-                    if (playlist.orderedEnabled) "Tracks follow the provider's original order."
-                    else "Use the arrows on tracks to save your custom order."
-                } else {
-                    "This sort only changes the current view and Play queue. It does not overwrite source or custom order."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            SettingSwitch("Enable dynamic sync", dynamic) {
-                dynamic = it
-                viewModel.updatePlaylistPreferences(playlist.playlistId, playlist.orderedEnabled, it)
-            }
-            if (dynamic) Text(
-                "Press Sync now to compare this playlist with its public source. No automatic background polling is performed.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun JobSummary(job: BatchJobEntity, items: List<BatchJobItemEntity>) {
-    val completed = items.count { it.status == BatchJobItemStatus.SUCCEEDED }
-    val failed = items.count { it.status == BatchJobItemStatus.FAILED }
-    val total = items.size
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            val active = items.count {
-                it.status == BatchJobItemStatus.MATCHING ||
-                    it.status == BatchJobItemStatus.DOWNLOADING ||
-                    it.status == BatchJobItemStatus.QUEUED
-            }
-            val waiting = items.count {
-                it.status == BatchJobItemStatus.PENDING ||
-                    it.status == BatchJobItemStatus.RETRY_WAIT
-            }
-            val awaitingSelection = items.count { it.status == BatchJobItemStatus.AWAITING_SELECTION }
-            Text("Playlist download progress", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(job.status.displayName(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-            Text("$completed of $total tracks downloaded • $active active • $waiting waiting • $failed failed",
-                style = MaterialTheme.typography.bodySmall)
-            if (awaitingSelection > 0) {
-                Text("$awaitingSelection track(s) need a YouTube match selection below.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            }
-            androidx.compose.material3.LinearProgressIndicator(
-                progress = if (total == 0) 0f else (completed + failed + items.count { it.status == BatchJobItemStatus.SKIPPED || it.status == BatchJobItemStatus.CANCELLED }).toFloat() / total,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Text("Parallel downloads: ${job.concurrencyLimit} • Format: ${job.formatPreference}", style = MaterialTheme.typography.labelSmall)
-            job.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        }
-    }
-}
-
-@Composable
-private fun JobActions(job: BatchJobEntity, viewModel: DynamicPlaylistViewModel) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (job.status == BatchJobStatus.PAUSED_RATE_LIMITED) {
-            Button(onClick = { viewModel.resumePausedJob(job.jobId) }) { Text("Resume job") }
-        }
-        if (job.status in setOf(BatchJobStatus.QUEUED, BatchJobStatus.RUNNING, BatchJobStatus.PAUSED_RATE_LIMITED)) {
-            OutlinedButton(onClick = { viewModel.cancelJob(job.jobId) }) { Text("Cancel job") }
-        }
-        if (job.status in setOf(BatchJobStatus.FAILED, BatchJobStatus.COMPLETED_WITH_ERRORS)) {
-            Button(onClick = { viewModel.restartJob(job.jobId) }) { Text("Retry remaining") }
-        }
-    }
-}
-
-@Composable
-private fun BatchEntryRow(
-    entry: DynamicPlaylistEntryEntity,
-    jobItem: BatchJobItemEntity?,
-    viewModel: DynamicPlaylistViewModel,
-    jobId: String?,
-    canRetry: Boolean,
-    onPlay: () -> Unit,
-    canMoveUp: Boolean,
-    canMoveDown: Boolean,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
-) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(entry.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    entry.creator?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                }
-                if (entry.mediaId != null) {
-                    TextButton(onClick = onPlay) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                        Text("Play")
-                    }
-                }
-                if (canMoveUp || canMoveDown) {
-                    Column {
-                        IconButton(onClick = onMoveUp, enabled = canMoveUp) {
-                            Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Move track up")
-                        }
-                        IconButton(onClick = onMoveDown, enabled = canMoveDown) {
-                            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Move track down")
-                        }
-                    }
-                }
-            }
-            Text(
-                jobItem?.let { "${it.status.displayName()} • attempt ${it.attemptCount}" } ?: "Not included in latest job",
-                style = MaterialTheme.typography.labelMedium,
-                color = when (jobItem?.status) {
-                    BatchJobItemStatus.FAILED -> MaterialTheme.colorScheme.error
-                    BatchJobItemStatus.SUCCEEDED -> MaterialTheme.colorScheme.primary
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
-            jobItem?.lastErrorMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-            if (jobItem?.status == BatchJobItemStatus.FAILED && jobId != null && canRetry) {
-                OutlinedButton(onClick = { viewModel.retryItem(jobId, entry.entryId) }) { Text("Retry this track") }
-            }
-            if (jobItem?.status == BatchJobItemStatus.AWAITING_SELECTION && jobId != null) {
-                val snapshot = viewModel.decodeCandidates(entry)
-                snapshot?.candidates?.forEach { candidate ->
-                    OutlinedButton(
-                        onClick = { viewModel.selectCandidate(jobId, entry.entryId, candidate.candidateId) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            "Choose: ${candidate.video.title} • ${(candidate.score * 100).toInt()}%",
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
+internal val activeDownloadStatuses = setOf(
+    BatchJobStatus.QUEUED, BatchJobStatus.RUNNING, BatchJobStatus.PAUSED_RATE_LIMITED,
+)
 
 private fun providerLabel(provider: SourceProvider): String = when (provider) {
     SourceProvider.SPOTIFY -> "Spotify"
     SourceProvider.YOUTUBE -> "YouTube"
     SourceProvider.YOUTUBE_MUSIC -> "YouTube Music"
-}
-
-private fun BatchJobStatus.displayName(): String = when (this) {
-    BatchJobStatus.QUEUED -> "Queued"
-    BatchJobStatus.RUNNING -> "Downloading"
-    BatchJobStatus.PAUSED_RATE_LIMITED -> "Paused by provider rate limit"
-    BatchJobStatus.COMPLETED -> "Completed"
-    BatchJobStatus.COMPLETED_WITH_ERRORS -> "Completed with issues"
-    BatchJobStatus.FAILED -> "Failed"
-    BatchJobStatus.CANCELLED -> "Cancelled"
-}
-
-private fun BatchJobItemStatus.displayName(): String = when (this) {
-    BatchJobItemStatus.PENDING -> "Waiting"
-    BatchJobItemStatus.MATCHING -> "Finding YouTube match"
-    BatchJobItemStatus.AWAITING_SELECTION -> "Choose a YouTube match"
-    BatchJobItemStatus.QUEUED -> "Queued"
-    BatchJobItemStatus.DOWNLOADING -> "Downloading"
-    BatchJobItemStatus.RETRY_WAIT -> "Waiting to retry"
-    BatchJobItemStatus.SUCCEEDED -> "Downloaded"
-    BatchJobItemStatus.FAILED -> "Failed"
-    BatchJobItemStatus.SKIPPED -> "Skipped"
-    BatchJobItemStatus.CANCELLED -> "Cancelled"
 }

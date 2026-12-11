@@ -90,6 +90,12 @@ interface PlaylistDao {
         return inserted
     }
 
+    @Transaction
+    suspend fun createWithTracks(playlist: PlaylistEntity, mediaIds: List<Long>): Int {
+        require(mediaIds.isNotEmpty())
+        return addTracksAtEnd(create(playlist), mediaIds)
+    }
+
     /** Persists the displayed order atomically after a drag-and-drop operation. */
     @Transaction
     suspend fun reorderTracks(playlistId: Long, orderedMediaIds: List<Long>): Boolean {

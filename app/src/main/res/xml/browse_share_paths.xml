@@ -1,0 +1,4 @@
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <external-path name="shared_storage" path="." />
+    <cache-path name="browse_share" path="browse-share/" />
+</paths>
