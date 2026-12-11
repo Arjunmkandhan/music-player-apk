@@ -51,7 +51,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -84,24 +87,28 @@ fun FullPlayerSheet(
     onOpenVideo: (() -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val currentItem by playerController.currentMediaItem.collectAsState()
-    val isPlaying by playerController.isPlaying.collectAsState()
-    val positionMs by playerController.currentPositionMs.collectAsState()
-    val durationMs by playerController.durationMs.collectAsState()
-    val shuffleEnabled by playerController.shuffleEnabled.collectAsState()
-    val repeatMode by playerController.repeatMode.collectAsState()
-    val queue by playerController.activeQueue.collectAsState()
-    val showVideo by playerController.showVideo.collectAsState()
+    val currentItem by playerController.currentMediaItem.collectAsStateWithLifecycle()
+    val isPlaying by playerController.isPlaying.collectAsStateWithLifecycle()
+    val positionMs by playerController.currentPositionMs.collectAsStateWithLifecycle()
+    val durationMs by playerController.durationMs.collectAsStateWithLifecycle()
+    val shuffleEnabled by playerController.shuffleEnabled.collectAsStateWithLifecycle()
+    val repeatMode by playerController.repeatMode.collectAsStateWithLifecycle()
+    val queue by playerController.activeQueue.collectAsStateWithLifecycle()
+    val showVideo by playerController.showVideo.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var videoError by remember(currentItem?.id) { mutableStateOf(false) }
 
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubPositionMs by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(isPlaying, currentItem?.id) {
-        while (isPlaying) {
-            if (!isScrubbing) playerController.refreshPosition()
-            delay(400L)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, isPlaying, currentItem?.id, playerController) {
+        if (!isPlaying) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                if (!isScrubbing) playerController.refreshPosition()
+                delay(400L)
+            }
         }
     }
 

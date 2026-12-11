@@ -12,7 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.Dispatchers
@@ -64,9 +64,9 @@ class MainActivity : ComponentActivity() {
         val settingsRepository = AppSettingsRepository(appContext)
 
         setContent {
-            val themeMode by settingsRepository.themeMode.collectAsState()
-            val defaultShuffle by settingsRepository.defaultShuffle.collectAsState()
-            val defaultRepeatMode by settingsRepository.defaultRepeatMode.collectAsState()
+            val themeMode by settingsRepository.themeMode.collectAsStateWithLifecycle()
+            val defaultShuffle by settingsRepository.defaultShuffle.collectAsStateWithLifecycle()
+            val defaultRepeatMode by settingsRepository.defaultRepeatMode.collectAsStateWithLifecycle()
             val darkTheme = when (themeMode) {
                 AppThemeMode.SYSTEM -> isSystemInDarkTheme()
                 AppThemeMode.DARK -> true

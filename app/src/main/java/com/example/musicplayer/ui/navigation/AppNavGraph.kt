@@ -28,7 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.flow.collectLatest
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -113,7 +113,7 @@ internal fun AppNavGraph(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
-    val showVideo by playerController.showVideo.collectAsState()
+    val showVideo by playerController.showVideo.collectAsStateWithLifecycle()
     var showFullPlayer by remember { mutableStateOf(false) }
     val openLocalVideo: () -> Unit = {
         navController.navigate(ROUTE_LOCAL_VIDEO) { launchSingleTop = true }

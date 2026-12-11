@@ -47,7 +47,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -91,10 +91,10 @@ fun PlaylistDetailScreen(
     onVideo: () -> Unit = {},
 ) {
     val dbTracks by remember(playlistId) { viewModel.observeTracks(playlistId) }
-        .collectAsState(initial = emptyList())
+        .collectAsStateWithLifecycle(initialValue = emptyList())
     val summary by remember(playlistId) { viewModel.observePlaylistSummary(playlistId) }
-        .collectAsState(initial = null)
-    val isRefreshing by viewModel.isRefreshing.collectAsState()
+        .collectAsStateWithLifecycle(initialValue = null)
+    val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
 
     var localTracks by remember { mutableStateOf(dbTracks) }
     var draggingIndex by remember { mutableIntStateOf(-1) }

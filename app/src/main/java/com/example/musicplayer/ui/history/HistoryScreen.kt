@@ -26,7 +26,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,7 +49,7 @@ fun HistoryScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val entries by viewModel.history.collectAsState()
+    val entries by viewModel.history.collectAsStateWithLifecycle()
     var showClearConfirmation by remember { mutableStateOf(false) }
     val zone = remember { ZoneId.systemDefault() }
     val groups = remember(entries, zone) {

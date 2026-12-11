@@ -10,16 +10,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 @Composable
 fun SettingsScreen(settingsRepository: AppSettingsRepository, onBack: () -> Unit) {
-    val themeMode by settingsRepository.themeMode.collectAsState()
-    val defaultShuffle by settingsRepository.defaultShuffle.collectAsState()
-    val defaultRepeat by settingsRepository.defaultRepeatMode.collectAsState()
-    val scanOnStartup by settingsRepository.scanOnStartup.collectAsState()
+    val themeMode by settingsRepository.themeMode.collectAsStateWithLifecycle()
+    val defaultShuffle by settingsRepository.defaultShuffle.collectAsStateWithLifecycle()
+    val defaultRepeat by settingsRepository.defaultRepeatMode.collectAsStateWithLifecycle()
+    val scanOnStartup by settingsRepository.scanOnStartup.collectAsStateWithLifecycle()
     var repeatMenuExpanded by remember { mutableStateOf(false) }
 
     Column(

@@ -58,7 +58,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,8 +89,8 @@ internal fun BrowseScreen(
     songs: SongsViewModel,
     onVideo: () -> Unit,
 ) {
-    val state by viewModel.state.collectAsState()
-    val library by songs.uiState.collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val library by songs.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val snackbar = remember { SnackbarHostState() }

@@ -27,7 +27,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -50,9 +53,9 @@ fun RemotePlaylistDownloadsScreen(
     onPlaylistClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val playlists by viewModel.playlists.collectAsState()
-    val jobs by viewModel.jobs.collectAsState()
-    val message by viewModel.message.collectAsState()
+    val playlists by viewModel.playlists.collectAsStateWithLifecycle()
+    val jobs by viewModel.jobs.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(message) {
         message?.let {
@@ -113,12 +116,12 @@ fun RemotePlaylistDownloadsScreen(
                     val activeJob = playlistJobs.firstOrNull { it.status in activeDownloadStatuses }
                     val latest = activeJob ?: playlistJobs.first()
                     val detail by remember(viewModel, playlist.playlistId) { viewModel.observeJobDetail(playlist.playlistId) }
-                        .collectAsState(initial = PlaylistJobDetailState())
+                        .collectAsStateWithLifecycle(initialValue = PlaylistJobDetailState())
                     val entryIds = detail.entries.map { it.entryId }.toSet()
                     val jobItems = detail.itemsNewestFirst.distinctBy { it.entryId }.filter { it.entryId in entryIds }
                     val playable by remember(viewModel, playlist.playlistId) {
                         viewModel.observeMediaById(playlist.playlistId)
-                    }.collectAsState(initial = emptyMap())
+                    }.collectAsStateWithLifecycle(initialValue = emptyMap())
                     val completed = detail.entries.count { it.mediaId in playable }
                     val failed = jobItems.count { it.status == BatchJobItemStatus.FAILED }
                     val awaitingSelection = jobItems.count {
@@ -137,12 +140,15 @@ fun RemotePlaylistDownloadsScreen(
                     var currentTime by remember(latest.jobId) {
                         mutableLongStateOf(System.currentTimeMillis())
                     }
-                    LaunchedEffect(latest.jobId, latest.status, retryAt) {
+                    val lifecycle = LocalLifecycleOwner.current.lifecycle
+                    LaunchedEffect(lifecycle, latest.jobId, latest.status, retryAt) {
                         if (latest.status == BatchJobStatus.PAUSED_RATE_LIMITED && retryAt != null) {
-                            while (currentTime < retryAt) {
-                                currentTime = System.currentTimeMillis()
-                                if (currentTime >= retryAt) break
-                                delay(1_000)
+                            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                                do {
+                                    currentTime = System.currentTimeMillis()
+                                    if (currentTime >= retryAt) break
+                                    delay(1_000)
+                                } while (true)
                             }
                         }
                     }

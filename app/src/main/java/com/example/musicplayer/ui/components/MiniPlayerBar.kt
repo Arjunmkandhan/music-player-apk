@@ -29,7 +29,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,17 +56,21 @@ fun MiniPlayerBar(
     onExpand: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val currentItem by playerController.currentMediaItem.collectAsState()
-    val isPlaying by playerController.isPlaying.collectAsState()
-    val positionMs by playerController.currentPositionMs.collectAsState()
-    val durationMs by playerController.durationMs.collectAsState()
+    val currentItem by playerController.currentMediaItem.collectAsStateWithLifecycle()
+    val isPlaying by playerController.isPlaying.collectAsStateWithLifecycle()
+    val positionMs by playerController.currentPositionMs.collectAsStateWithLifecycle()
+    val durationMs by playerController.durationMs.collectAsStateWithLifecycle()
 
     val track = currentItem ?: return
 
-    LaunchedEffect(isPlaying, track.id) {
-        while (isPlaying) {
-            playerController.refreshPosition()
-            delay(500L)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, isPlaying, track.id, playerController) {
+        if (!isPlaying) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                playerController.refreshPosition()
+                delay(500L)
+            }
         }
     }
 
