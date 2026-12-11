@@ -21,7 +21,7 @@ import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
-import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
@@ -134,7 +134,7 @@ internal fun VideoOverlay(
                 if (fullscreen) "Exit fullscreen" else "Fullscreen",
                 action = onFullscreen,
             )
-            VideoIcon(Icons.Rounded.MoreVert, "Video options", action = onOptions)
+            VideoIcon(Icons.Rounded.Tune, "Video settings", action = onOptions)
         }
         Column(
             Modifier.fillMaxWidth().align(Alignment.BottomCenter)
@@ -159,7 +159,7 @@ internal fun VideoOverlay(
                 ),
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                VideoIcon(Icons.Rounded.ClosedCaption, "Audio and subtitles", action = onTracks)
+                VideoIcon(Icons.Rounded.ClosedCaption, "Subtitles", action = onTracks)
                 VideoIcon(Icons.Rounded.SkipPrevious, "Previous video", state.previous, onPrevious)
                 VideoIcon(Icons.Rounded.FastRewind, "Back 10 seconds", state.seekable) { onSkip(-10_000) }
                 VideoIcon(

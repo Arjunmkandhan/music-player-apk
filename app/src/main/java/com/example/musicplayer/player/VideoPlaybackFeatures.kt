@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Process
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -32,7 +33,36 @@ import kotlinx.coroutines.launch
 internal val VIDEO_ACTION = SessionCommand("com.example.musicplayer.VIDEO_ACTION", Bundle.EMPTY)
 internal const val EXTRA_MEDIA_TYPE = "music_player_media_type"
 
-internal enum class VideoAction { AUDIO_ONLY, SUBTITLE, LOOP, SLEEP, EQUALIZER, BOOST }
+internal enum class VideoAction { AUDIO_ONLY, SUBTITLE, LOOP, SLEEP, EQUALIZER, BOOST, READ_SETTINGS }
+
+internal data class VideoSessionSettings(
+    val loopStart: Long?,
+    val loopEnd: Long?,
+    val sleepDeadline: Long,
+    val equalizerPreset: Int,
+    val boostGain: Int,
+    val audioEffectsReady: Boolean,
+) {
+    fun toBundle() = Bundle().apply {
+        putLong("loopStart", loopStart ?: -1)
+        putLong("loopEnd", loopEnd ?: -1)
+        putLong("sleepDeadline", sleepDeadline)
+        putInt("equalizerPreset", equalizerPreset)
+        putInt("boostGain", boostGain)
+        putBoolean("audioEffectsReady", audioEffectsReady)
+    }
+
+    companion object {
+        fun fromBundle(bundle: Bundle) = VideoSessionSettings(
+            loopStart = bundle.getLong("loopStart", -1).takeIf { it >= 0 },
+            loopEnd = bundle.getLong("loopEnd", -1).takeIf { it >= 0 },
+            sleepDeadline = bundle.getLong("sleepDeadline"),
+            equalizerPreset = bundle.getInt("equalizerPreset"),
+            boostGain = bundle.getInt("boostGain"),
+            audioEffectsReady = bundle.getBoolean("audioEffectsReady"),
+        )
+    }
+}
 
 @OptIn(UnstableApi::class)
 internal class VideoPlaybackFeatures(context: Context, private val player: ExoPlayer) :
@@ -43,11 +73,16 @@ internal class VideoPlaybackFeatures(context: Context, private val player: ExoPl
     private var videoId: String? = null
     private var videoIndex = C.INDEX_UNSET
     private var loop: PlayerMessage? = null
+    private var loopRange: LongRange? = null
     private var equalizer: Equalizer? = null
     private var boost: LoudnessEnhancer? = null
     private var equalizerPreset = 0
     private var boostGain = 0
-    private val sleep = Runnable { player.pause() }
+    private var sleepDeadline = 0L
+    private val sleep = Runnable {
+        sleepDeadline = 0L
+        player.pause()
+    }
     private val savePosition = object : Runnable {
         override fun run() {
             rememberPosition()
@@ -84,8 +119,21 @@ internal class VideoPlaybackFeatures(context: Context, private val player: ExoPl
             item.mediaId != videoId || item.mediaId != args.getString("mediaId") || action == null
         ) return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
 
+        if (action == VideoAction.READ_SETTINGS) {
+            val settings = VideoSessionSettings(
+                loopStart = loopRange?.first,
+                loopEnd = loopRange?.last,
+                sleepDeadline = sleepDeadline,
+                equalizerPreset = equalizerPreset.takeIf { equalizer != null } ?: 0,
+                boostGain = boostGain.takeIf { boost != null } ?: 0,
+                audioEffectsReady = player.audioSessionId > 0,
+            )
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS, settings.toBundle()))
+        }
+
         val applied = runCatching {
             when (action) {
+                VideoAction.READ_SETTINGS -> false
                 VideoAction.AUDIO_ONLY -> {
                     val audioOnly = args.getBoolean("enabled")
                     if (audioOnly && !player.currentTracks.isTypeSupported(C.TRACK_TYPE_AUDIO)) {
@@ -108,7 +156,8 @@ internal class VideoPlaybackFeatures(context: Context, private val player: ExoPl
                 VideoAction.SLEEP -> {
                     handler.removeCallbacks(sleep)
                     val minutes = args.getInt("minutes").coerceIn(0, 120)
-                    if (minutes > 0) handler.postDelayed(sleep, minutes * 60_000L)
+                    sleepDeadline = if (minutes > 0) SystemClock.uptimeMillis() + minutes * 60_000L else 0L
+                    if (sleepDeadline > 0) handler.postAtTime(sleep, sleepDeadline)
                     true
                 }
                 VideoAction.EQUALIZER -> {
@@ -156,8 +205,12 @@ internal class VideoPlaybackFeatures(context: Context, private val player: ExoPl
 
     override fun onAudioSessionIdChanged(audioSessionId: Int) {
         if (videoId == null) return
-        if (equalizerPreset != 0 && !runCatching { setEqualizer(equalizerPreset) }.getOrDefault(false)) releaseEqualizer()
-        if (boostGain != 0 && !runCatching { setBoost(boostGain) }.getOrDefault(false)) releaseBoost()
+        if (equalizerPreset != 0 && !runCatching { setEqualizer(equalizerPreset) }.getOrDefault(false)) {
+            releaseEqualizer()
+        }
+        if (boostGain != 0 && !runCatching { setBoost(boostGain) }.getOrDefault(false)) {
+            releaseBoost()
+        }
     }
 
     override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
@@ -212,6 +265,7 @@ internal class VideoPlaybackFeatures(context: Context, private val player: ExoPl
         loop = player.createMessage { _, _ ->
             if (player.currentMediaItem?.mediaId == id && player.currentMediaItemIndex == index) player.seekTo(range.first)
         }.setLooper(player.applicationLooper).setPosition(index, range.last).setDeleteAfterDelivery(false).send()
+        loopRange = range
         player.seekTo(range.first)
         return true
     }
@@ -219,6 +273,7 @@ internal class VideoPlaybackFeatures(context: Context, private val player: ExoPl
     private fun clearLoop() {
         loop?.cancel()
         loop = null
+        loopRange = null
     }
 
     private fun setEqualizer(preset: Int): Boolean {

@@ -67,3 +67,8 @@ Earlier chronological entries are unchanged in Git at ea0da78dd9c2c1ebe9869b21f0
 - Branch `work/remote-playlists-and-browse`. Task 2 (`791a35a`) streams per-item WorkManager progress into remote download and track screens. Task 3 (`663c873`) consolidates the playlist overview with live Room counts. Task 4 (this commit) opens the custom-order editor from both playlist details.
 - `python3 scripts/context_map.py --check` and `git diff --cached --check` passed. Local Gradle 9.5.0 passed `:app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug` with 143 JVM tests, both debug APKs, and 0 lint errors (68 warnings).
 - No Android device was connected. Instrumentation coverage for playlist navigation, counts, and order changes compiled. Hosted CI is skipped by request. Task 5 is the remaining video player UI work.
+
+## 2026-12-11 IST | Codex gpt-6.2-sol | Remote playlist follow-up task 5
+
+- Branch `work/remote-playlists-and-browse`, video settings implementation commit after `f8829f1`. Grouped the video controls, added accessible setting rows and level sliders, and read active options through the Media3 session.
+- `python3 scripts/context_map.py --check` and `git diff --cached --check` passed. Android CI is enabled for this commit. Added real-session sleep timer checks and a Compose settings regression for queue and playhead preservation.

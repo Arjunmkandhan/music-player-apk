@@ -71,6 +71,15 @@ class VideoPlaybackSessionTest {
                                 ) delay(100)
                             }
                             assertTrue(controller.showVideo.value)
+                            assertTrue(controller.videoAction(VideoAction.SLEEP, first.id, Bundle().apply {
+                                putInt("minutes", 15)
+                            }))
+                            val settings = requireNotNull(controller.readVideoSettings(first.id))
+                            assertTrue(settings.sleepDeadline > android.os.SystemClock.uptimeMillis())
+                            assertEquals(listOf(first.id, next.id), controller.activeQueue.value.map { it.id })
+                            assertTrue(player.currentPosition in 1750..2250)
+                            assertTrue(controller.videoAction(VideoAction.SLEEP, first.id))
+                            assertEquals(0L, controller.readVideoSettings(first.id)?.sleepDeadline)
 
                             assertTrue(controller.videoAction(VideoAction.AUDIO_ONLY, first.id, Bundle().apply {
                                 putBoolean("enabled", true)

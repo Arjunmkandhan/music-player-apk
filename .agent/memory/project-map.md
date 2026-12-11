@@ -7,7 +7,7 @@
 - Local library: P/data/local/{StorageScanner,LibraryScanScope,MediaLibraryRepository,LibraryScanStateRepository}.kt; P/ui/{songs,videos,browse}; T/data/local.
 - Browse: P/ui/browse/{BrowseScreen,BrowseViewModel,BrowseDialogs,BrowseShare,BrowseFileProvider}.kt -> P/data/local/{BrowseStorageRepository,StorageFileOperations}.kt; T/data/local/StorageFileOperationsTest.kt.
 - Storage: P/data/local/{AppDatabase,Converters}.kt; P/data/local/{dao,entity}/; migration evidence app/schemas/; I/data/local.
-- Playback: P/player/{PlaybackService,PlayerController,PlaylistQueuePolicy}.kt; P/ui/components/{MiniPlayerBar,FullPlayerSheet}.kt; P/ui/video/LocalVideoScreen.kt; session tools P/player/{VideoPlaybackFeatures,VideoPlaybackStore}.kt; T/ui/video and I/player.
+- Playback: P/player/{PlaybackService,PlayerController,PlaylistQueuePolicy}.kt; P/ui/components/{MiniPlayerBar,FullPlayerSheet}.kt; P/ui/video/{LocalVideoScreen,VideoDialogs,VideoOverlay}.kt; session tools P/player/{VideoPlaybackFeatures,VideoPlaybackStore}.kt; T/ui/video, I/player, and I/ui/video.
 - Playlists: P/ui/playlists/PlaylistsScreen.kt hosts local and remote sections. Local persistence is P/data/local/dao/PlaylistDao.kt. PlaylistPicker.kt and PlaylistReorderList.kt are shared UI; T/data/local/dao; T/ui/playlists.
 - History: P/ui/history/ -> P/data/local/dao/PlaybackHistoryDao.kt.
 - Permissions/artwork: P/ui/components/{PermissionGate,MediaArtwork}.kt; theme P/ui/theme/.

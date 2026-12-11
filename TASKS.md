@@ -137,4 +137,6 @@ Local checks passed with 141 JVM tests, debug app and instrumentation APK builds
 - Playlists shows Local on the left and Remote on the right on wide layouts, with tabs at narrower widths. Rows display the playlist name and current song count. Remote counts include active imported occurrences, including tracks awaiting download.
 - The Custom chip opens a reorder draft on both detail screens when there are at least two tracks. Move controls edit the draft. Save commits the complete order, and Cancel restores the previous view. Remote duplicates retain their occurrence IDs and the provider's source order is preserved.
 
-Task 5 is planned.
+**Task 5 implemented.** Video settings are grouped under Playback, Display, Audio and Subtitles. The video overlay keeps direct transport, fullscreen and subtitle controls. Settings show the current speed, repeat and shuffle modes, brightness, volume, selected tracks, active sleep timer and audio effects. Unsupported actions show an availability reason where the current video or device can determine one.
+
+The Media3 session retains ownership of the queue and runtime settings. The Android instrumentation regression exercises settings navigation and verifies that changing display fit and speed preserves the queue and position. The full Android CI workflow verifies the branch with JVM tests, lint, dependency alignment, and debug, release and instrumentation APK builds.

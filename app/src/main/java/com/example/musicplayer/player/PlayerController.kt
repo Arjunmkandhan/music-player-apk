@@ -263,9 +263,15 @@ class PlayerController(context: Context) : AutoCloseable {
         }
     }
 
-    internal suspend fun videoAction(action: VideoAction, mediaId: Long, options: Bundle = Bundle.EMPTY): Boolean {
-        val connected = controller ?: return false
-        if (!connected.isSessionCommandAvailable(VIDEO_ACTION)) return false
+    internal suspend fun videoAction(action: VideoAction, mediaId: Long, options: Bundle = Bundle.EMPTY): Boolean =
+        sendVideoAction(action, mediaId, options) != null
+
+    internal suspend fun readVideoSettings(mediaId: Long): VideoSessionSettings? =
+        sendVideoAction(VideoAction.READ_SETTINGS, mediaId, Bundle.EMPTY)?.let(VideoSessionSettings::fromBundle)
+
+    private suspend fun sendVideoAction(action: VideoAction, mediaId: Long, options: Bundle): Bundle? {
+        val connected = controller ?: return null
+        if (!connected.isSessionCommandAvailable(VIDEO_ACTION)) return null
         val arguments = Bundle(options).apply {
             putString("action", action.name)
             putString("mediaId", mediaId.toString())
@@ -273,7 +279,11 @@ class PlayerController(context: Context) : AutoCloseable {
         val result = connected.sendCustomCommand(VIDEO_ACTION, arguments)
         return suspendCancellableCoroutine { continuation ->
             result.addListener(
-                { continuation.resume(runCatching { result.get().resultCode == SessionResult.RESULT_SUCCESS }.getOrDefault(false)) },
+                {
+                    val extras = runCatching { result.get() }.getOrNull()
+                        ?.takeIf { it.resultCode == SessionResult.RESULT_SUCCESS }?.extras
+                    continuation.resume(extras)
+                },
                 ContextCompat.getMainExecutor(appContext),
             )
         }
