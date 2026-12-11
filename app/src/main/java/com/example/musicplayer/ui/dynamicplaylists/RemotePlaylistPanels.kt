@@ -9,10 +9,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import com.example.musicplayer.download.BatchTransferPhase
+import com.example.musicplayer.download.BatchTransferProgress
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -79,6 +85,61 @@ internal fun formatArchiveBytes(bytes: Long): String = when {
     else -> "%.2f GB".format(bytes / (1024.0 * 1024.0 * 1024.0))
 }
 
+
+@Composable
+internal fun observeTrackTransfers(
+    viewModel: DynamicPlaylistViewModel,
+    job: BatchJobEntity?,
+): Map<Long, BatchTransferProgress> {
+    if (job?.status != BatchJobStatus.RUNNING) return emptyMap()
+    return key(job.jobId) {
+        val progress by remember(viewModel, job.jobId) { viewModel.observeTransfers(job.jobId) }
+            .collectForDetail(emptyMap())
+        progress
+    }
+}
+
+internal fun BatchJobItemEntity?.transferFrom(transfers: Map<Long, BatchTransferProgress>) =
+    this?.takeIf { it.status == BatchJobItemStatus.DOWNLOADING }?.let { item ->
+        transfers[item.itemId]?.takeIf { it.attempt == item.attemptCount }
+    }
+
+@Composable
+internal fun TrackTransferStatus(
+    item: BatchJobItemEntity?,
+    progress: BatchTransferProgress?,
+    playable: Boolean = false,
+) {
+    val phase = progress?.phase
+    val status = when (phase) {
+        BatchTransferPhase.PREPARING -> "Preparing download"
+        BatchTransferPhase.FILE -> "Downloading"
+        BatchTransferPhase.VIDEO -> "Downloading video"
+        BatchTransferPhase.AUDIO -> "Downloading audio"
+        BatchTransferPhase.PROCESSING -> "Processing file"
+        null -> if (playable) "Downloaded" else when (item?.status) {
+            null -> "Ready to download"
+            BatchJobItemStatus.SUCCEEDED -> "Local audio unavailable"
+            BatchJobItemStatus.DOWNLOADING -> "Preparing download"
+            else -> item.status.displayName()
+        }
+    }
+    val fraction = progress?.fraction
+    val detail = when {
+        fraction != null -> " · ${(fraction * 100).toInt()}%"
+        progress != null && progress.bytes > 0 -> " · ${formatArchiveBytes(progress.bytes)}"
+        else -> ""
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(status + detail, style = MaterialTheme.typography.bodySmall)
+        if (item?.status == BatchJobItemStatus.DOWNLOADING ||
+            item?.status == BatchJobItemStatus.MATCHING
+        ) {
+            if (fraction == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            else LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
 
 @Composable
 internal fun JobSummary(job: BatchJobEntity, items: List<BatchJobItemEntity>) {

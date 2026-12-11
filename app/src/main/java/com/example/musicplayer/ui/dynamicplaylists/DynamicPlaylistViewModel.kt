@@ -245,6 +245,8 @@ class DynamicPlaylistViewModel(
     fun observeItems(jobId: String): Flow<List<BatchJobItemEntity>> =
         jobsRepository.observeItems(jobId)
 
+    internal fun observeTransfers(jobId: String) = jobsRepository.observeTransfers(jobId)
+
     fun observeEntries(playlistId: Long): Flow<List<DynamicPlaylistEntryEntity>> =
         database.dynamicPlaylistDao().observeActiveEntries(playlistId)
 

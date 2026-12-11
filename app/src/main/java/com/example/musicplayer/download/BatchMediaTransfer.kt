@@ -19,10 +19,11 @@ internal class RateLimitedDownloadException(
 ) : IOException(message)
 
 /** Called on the worker's I/O dispatcher with a same-directory staging path. */
-internal fun downloadBatchMedia(
+internal suspend fun downloadBatchMedia(
     client: Call.Factory,
     url: String,
     target: File,
+    onBytes: suspend (downloaded: Long, total: Long) -> Unit = { _, _ -> },
     checkActive: () -> Unit,
 ) {
     val request = Request.Builder().url(url).header("User-Agent", OkHttpDownloader.DESKTOP_USER_AGENT).build()
@@ -57,6 +58,7 @@ internal fun downloadBatchMedia(
                 throw IOException("Media host returned text instead of a playable file.")
             }
             var downloaded = 0L
+            onBytes(downloaded, expectedLength)
             body.byteStream().use { input ->
                 FileOutputStream(target).use { output ->
                     val buffer = ByteArray(64 * 1024)
@@ -71,6 +73,7 @@ internal fun downloadBatchMedia(
                         if (count < 0) break
                         output.write(buffer, 0, count)
                         downloaded += count
+                        onBytes(downloaded, expectedLength)
                     }
                     if (downloaded <= 0L || (expectedLength > 0L && downloaded != expectedLength)) {
                         throw TransientBatchDownloadException("Media transfer ended before all bytes arrived.")

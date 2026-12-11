@@ -105,12 +105,14 @@ class BatchDownloadPolicyTest {
             response(chain, 200, byteArrayOf(1, 2, 3).toResponseBody())
         }.build()
         assertThrows(TransientBatchDownloadException::class.java) {
-            downloadBatchMedia(shortResponse, option("short").streamUrl, short) {}
+            runBlocking { downloadBatchMedia(shortResponse, option("short").streamUrl, short) {} }
         }
         var checks = 0
         assertThrows(CancellationException::class.java) {
-            downloadBatchMedia(completeResponse, option("cancelled").streamUrl, cancelled) {
-                if (++checks == 3) throw CancellationException()
+            runBlocking {
+                downloadBatchMedia(completeResponse, option("cancelled").streamUrl, cancelled) {
+                    if (++checks == 3) throw CancellationException()
+                }
             }
         }
         assertFalse(short.exists())
@@ -125,7 +127,7 @@ class BatchDownloadPolicyTest {
                 .newBuilder().header("Content-Range", "bytes 0-1/10").build()
         }.build()
         assertThrows(TransientBatchDownloadException::class.java) {
-            downloadBatchMedia(client, option("partial").streamUrl, target) {}
+            runBlocking { downloadBatchMedia(client, option("partial").streamUrl, target) {} }
         }
         assertFalse(target.exists())
     }

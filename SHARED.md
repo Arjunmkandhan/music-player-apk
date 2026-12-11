@@ -16,4 +16,6 @@
 
 | Remote playlist follow-up 1 | Codex GPT-6 | Remote batch transfer, local playback, recovery UI, focused tests and protocol docs | Implemented. Lock released. Device playback verification pending. |
 
+| Remote playlist follow-up 2–4 | Codex GPT-6.2 | Batch progress, Playlists overview, playlist reorder, focused tests and protocol docs | Claimed |
+
 Claim an explicit path lock here before edits; one owner for memory. Do not change shared model, Room, playback or worker contracts without coordination and a breaking-change record. Original frozen contracts and lock history: docs/HISTORY.md. Current handoff: .agent/memory/handoff.md.

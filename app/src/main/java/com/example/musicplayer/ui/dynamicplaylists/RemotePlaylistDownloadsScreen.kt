@@ -31,6 +31,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -122,10 +124,13 @@ fun RemotePlaylistDownloadsScreen(
                     val awaitingSelection = jobItems.count {
                         it.status == BatchJobItemStatus.AWAITING_SELECTION
                     }
-                    val active = jobItems.count {
+                    val activeItems = jobItems.filter {
                         it.status == BatchJobItemStatus.MATCHING ||
                             it.status == BatchJobItemStatus.DOWNLOADING
                     }
+                    var showAllTracks by rememberSaveable(playlist.playlistId) { mutableStateOf(false) }
+                    val transfers = observeTrackTransfers(viewModel, activeJob)
+                    val entriesById = detail.entries.associateBy { it.entryId }
                     val retryAt = jobItems.filter {
                         it.jobId == latest.jobId && it.status == BatchJobItemStatus.RETRY_WAIT && it.lastErrorCode == "RATE_LIMITED"
                     }.mapNotNull { it.nextRetryAt }.maxOrNull()
@@ -177,11 +182,23 @@ fun RemotePlaylistDownloadsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
-                                "$completed of ${detail.entries.size} tracks downloaded • $active active • " +
+                                "$completed of ${detail.entries.size} tracks downloaded • ${activeItems.size} active • " +
                                     "$failed failed • $awaitingSelection awaiting match",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            if (jobItems.isNotEmpty()) {
+                                TextButton(onClick = { showAllTracks = !showAllTracks }) {
+                                    Text(if (showAllTracks) "Hide track statuses" else "Show all track statuses")
+                                }
+                            }
+                            val visibleItems = if (showAllTracks) jobItems else activeItems
+                            visibleItems.forEach { item ->
+                                entriesById[item.entryId]?.let { entry ->
+                                    Text(entry.title, style = MaterialTheme.typography.bodyMedium)
+                                    TrackTransferStatus(item, item.transferFrom(transfers), entry.mediaId in playable)
+                                }
+                            }
                             if (latest.status == BatchJobStatus.PAUSED_RATE_LIMITED) {
                                 Text(
                                     remainingSeconds?.let { "Provider cooldown: ${it}s remaining" }

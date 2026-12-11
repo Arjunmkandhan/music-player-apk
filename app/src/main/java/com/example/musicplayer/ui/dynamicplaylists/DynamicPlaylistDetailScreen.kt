@@ -66,6 +66,7 @@ import androidx.lifecycle.flowWithLifecycle
 import com.example.musicplayer.data.local.entity.BatchJobItemEntity
 import com.example.musicplayer.data.local.entity.BatchJobItemStatus
 import com.example.musicplayer.data.local.entity.BatchJobStatus
+import com.example.musicplayer.download.BatchTransferProgress
 import com.example.musicplayer.data.local.entity.DynamicPlaylistEntryEntity
 import com.example.musicplayer.data.local.entity.MediaItemModel
 import com.example.musicplayer.ui.components.LocalMediaArtwork
@@ -107,6 +108,7 @@ fun DynamicPlaylistDetailScreen(
     val itemsByEntry = remember(latestItems) { latestItems.distinctBy { it.entryId }.associateBy { it.entryId } }
     val activeJob = batches.firstOrNull { it.status in activeDownloadStatuses }
     val currentJob = activeJob ?: batches.firstOrNull()
+    val transfers = observeTrackTransfers(viewModel, activeJob)
     val canQueue = activeJob == null && !isSyncing
 
     var metadataSort by rememberSaveable(playlistId) { mutableStateOf<DynamicPlaylistSort?>(null) }
@@ -260,7 +262,8 @@ fun DynamicPlaylistDetailScreen(
                                 )
                             } else {
                                 val media = mediaById[entry.mediaId]
-                                RemoteTrackRow(entry, media, itemsByEntry[entry.entryId], onClick = {
+                                val item = itemsByEntry[entry.entryId]
+                                RemoteTrackRow(entry, media, item, item.transferFrom(transfers), onClick = {
                                     if (media == null) trackId = entry.entryId else playFrom(entry.entryId)
                                 })
                             }
@@ -297,7 +300,7 @@ fun DynamicPlaylistDetailScreen(
         val item = itemsByEntry[entry.entryId]
         val itemJob = batches.firstOrNull { it.jobId == item?.jobId }
         RemoteTrackDialog(
-            entry, item, viewModel,
+            entry, item, item.transferFrom(transfers), viewModel,
             canQueue = canQueue,
             canRetry = canQueue && itemJob?.status in retryableJobStatuses,
             canChooseMatch = !isSyncing && (activeJob == null || activeJob.jobId == itemJob?.jobId),
@@ -309,7 +312,7 @@ fun DynamicPlaylistDetailScreen(
 private val retryableJobStatuses = setOf(BatchJobStatus.FAILED, BatchJobStatus.COMPLETED_WITH_ERRORS)
 
 @Composable
-private fun <T> Flow<T>.collectForDetail(initial: T): androidx.compose.runtime.State<T> {
+internal fun <T> Flow<T>.collectForDetail(initial: T): androidx.compose.runtime.State<T> {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     return remember(this, lifecycle) { flowWithLifecycle(lifecycle) }.collectAsState(initial)
 }
@@ -347,10 +350,11 @@ private fun RemoteTrackRow(
     entry: DynamicPlaylistEntryEntity,
     media: MediaItemModel?,
     item: BatchJobItemEntity?,
+    progress: BatchTransferProgress?,
     onClick: () -> Unit,
 ) {
     val duration = entry.displayDuration(media)
-    val subtitle = listOfNotNull(entry.displayArtist(media), trackDownloadStatus(media != null, item)).joinToString(" • ")
+    val artist = entry.displayArtist(media)
     ListItem(
         modifier = Modifier.clickable(onClickLabel = if (media == null) "Show track actions" else "Play track", onClick = onClick),
         leadingContent = {
@@ -358,8 +362,13 @@ private fun RemoteTrackRow(
             else Icon(Icons.Rounded.MusicNote, contentDescription = null)
         },
         headlineContent = { Text(entry.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        supportingContent = if (subtitle.isBlank()) null else {
-            { Text(subtitle, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        supportingContent = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                artist?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                if (media == null || item?.status == BatchJobItemStatus.DOWNLOADING) {
+                    TrackTransferStatus(item, progress)
+                }
+            }
         },
         trailingContent = {
             if (media == null) Icon(Icons.Rounded.MoreVert, contentDescription = null)
@@ -368,17 +377,11 @@ private fun RemoteTrackRow(
     )
 }
 
-private fun trackDownloadStatus(playable: Boolean, item: BatchJobItemEntity?): String? = when {
-    playable -> null
-    item == null -> "Ready to download"
-    item.status == BatchJobItemStatus.SUCCEEDED -> "Local audio unavailable"
-    else -> item.status.displayName()
-}
-
 @Composable
 private fun RemoteTrackDialog(
     entry: DynamicPlaylistEntryEntity,
     item: BatchJobItemEntity?,
+    progress: BatchTransferProgress?,
     viewModel: DynamicPlaylistViewModel,
     canQueue: Boolean,
     canRetry: Boolean,
@@ -386,7 +389,7 @@ private fun RemoteTrackDialog(
     onClose: () -> Unit,
 ) {
     RemotePlaylistDialog(entry.title, onClose) {
-        trackDownloadStatus(false, item)?.let { Text(it) }
+        TrackTransferStatus(item, progress)
         item?.lastErrorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         when (item?.status) {
             BatchJobItemStatus.AWAITING_SELECTION -> {

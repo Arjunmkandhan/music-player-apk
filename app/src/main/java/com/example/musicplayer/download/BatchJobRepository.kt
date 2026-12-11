@@ -11,6 +11,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.WorkInfo
 import androidx.work.workDataOf
 import com.example.musicplayer.data.local.AppDatabase
 import com.example.musicplayer.data.local.entity.BatchJobEntity
@@ -33,6 +34,8 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 /**
@@ -63,6 +66,14 @@ class BatchJobRepository(
 
     fun observePlaylistItems(playlistId: Long): Flow<List<BatchJobItemEntity>> =
         database.batchJobDao().observePlaylistItemsNewestFirst(playlistId)
+
+    internal fun observeTransfers(jobId: String): Flow<Map<Long, BatchTransferProgress>> =
+        workManager.getWorkInfosForUniqueWorkFlow(uniqueWorkName(jobId))
+            .map { work ->
+                work.firstOrNull { it.state == WorkInfo.State.RUNNING }?.progress
+                    ?.getLongArray(KEY_BATCH_TRANSFERS)?.decodeTransfers().orEmpty()
+            }
+            .distinctUntilChanged()
 
     suspend fun getJob(jobId: String): BatchJobEntity? =
         database.batchJobDao().getJob(jobId)

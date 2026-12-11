@@ -13,6 +13,7 @@ import androidx.room.withTransaction
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import com.example.musicplayer.R
 import com.example.musicplayer.data.local.AppDatabase
 import com.example.musicplayer.data.local.StorageScanner
@@ -99,6 +100,11 @@ class PlaylistBatchWorker(
     private val snapshotCodec by lazy { YouTubeMatchSnapshotCodec() }
     private val extractionMutex = BatchProviderExtractionGate.mutex
     private val notificationMutex = Mutex()
+    // Serialized with aggregate updates since setProgress replaces the whole payload.
+    private val transfers = mutableMapOf<Long, BatchTransferProgress>()
+    private var aggregate = AggregateProgress(0, 0, 0)
+
+    private data class AggregateProgress(val percent: Int, val finished: Int, val total: Int)
     private val rateLimited = AtomicBoolean(false)
     @Volatile
     private var lastForegroundUpdateAtMillis: Long = 0L
@@ -257,8 +263,12 @@ class PlaylistBatchWorker(
 
             val format = item.formatPreference ?: job.formatPreference
             val identity = "${job.dynamicPlaylistId}:${entry.providerTrackId ?: entry.canonicalTrackUrl ?: entry.occurrenceKey}"
+            val report: suspend (BatchTransferPhase, Long, Long) -> Unit = { phase, bytes, total ->
+                updateTransfer(item.itemId, BatchTransferProgress(attempt, phase, bytes, total))
+            }
             val published = transferBatchStream(
                 resolve = {
+                    report(BatchTransferPhase.PREPARING, 0, 0)
                     val streams = extractionMutex.withLock {
                         ensureJobActive(job.jobId)
                         checkProviderCooldown()
@@ -268,9 +278,10 @@ class PlaylistBatchWorker(
                 },
                 transfer = { selected ->
                     ensureJobActive(job.jobId)
-                    downloadAndPublish(directory, entry.title, identity, selected, "${job.jobId}-${item.itemId}")
+                    downloadAndPublish(directory, entry.title, identity, selected, "${job.jobId}-${item.itemId}", report)
                 },
             )
+            report(BatchTransferPhase.PROCESSING, 0, 0)
             ensureJobActive(job.jobId)
             BatchMediaRegistrationRepository(database, StorageScanner(applicationContext))
                 .registerPublishedOutput(job.jobId, job.dynamicPlaylistId, entry.entryId, published)
@@ -323,8 +334,31 @@ class PlaylistBatchWorker(
                 failItem(item, code, message)
             }
         } finally {
-            if (currentCoroutineContext().isActive) updateAggregateProgress(job.jobId)
+            if (currentCoroutineContext().isActive) {
+                updateTransfer(item.itemId, null)
+                updateAggregateProgress(job.jobId)
+            }
         }
+    }
+
+    private suspend fun updateTransfer(itemId: Long, progress: BatchTransferProgress?) {
+        notificationMutex.withLock {
+            if (progress == null) {
+                if (transfers.remove(itemId) == null) return
+            } else if (transfers.put(itemId, progress) == progress) {
+                return
+            }
+            publishWorkProgress()
+        }
+    }
+
+    private suspend fun publishWorkProgress() {
+        setProgress(workDataOf(
+            KEY_PROGRESS to aggregate.percent,
+            KEY_FINISHED to aggregate.finished,
+            KEY_TOTAL to aggregate.total,
+            KEY_BATCH_TRANSFERS to transfers.encodeTransfers(),
+        ))
     }
 
     private suspend fun ensureJobActive(jobId: String) {
@@ -365,7 +399,8 @@ class PlaylistBatchWorker(
                     "Matching $activePosition/${items.size}: ${activeTitle ?: "Track"}"
                 else -> "Downloading $activePosition/${items.size}: ${activeTitle ?: "Track"}"
             }
-            setProgress(androidx.work.workDataOf(KEY_PROGRESS to percent, KEY_FINISHED to finished, KEY_TOTAL to items.size))
+            aggregate = AggregateProgress(percent, finished, items.size)
+            publishWorkProgress()
             setForeground(createForegroundInfo(jobId, BatchJobStatus.RUNNING, percent, contentText))
         }
     }
@@ -439,6 +474,7 @@ class PlaylistBatchWorker(
         identity: String,
         option: YouTubeStreamOption,
         workId: String,
+        report: suspend (BatchTransferPhase, Long, Long) -> Unit,
     ): File {
         val safeTitle = DownloadFilePublisher.sanitizeFileName(title)
         DownloadFilePublisher.findPublishedBatchFile(directory, safeTitle, option.extension, identity, BatchAudioFile::hasAudio)?.let { return it }
@@ -450,8 +486,10 @@ class PlaylistBatchWorker(
                 val videoTemp = stage("video")
                 val audioTemp = stage("audio")
                 val muxTemp = stage("mux")
-                downloadToFile(option.streamUrl, videoTemp)
-                downloadToFile(option.pairedAudioUrl, audioTemp)
+                downloadToFile(option.streamUrl, videoTemp, BatchTransferPhase.VIDEO, report)
+                report(BatchTransferPhase.AUDIO, 0, 0)
+                downloadToFile(option.pairedAudioUrl, audioTemp, BatchTransferPhase.AUDIO, report)
+                report(BatchTransferPhase.PROCESSING, 0, 0)
                 if (!NativeMediaMuxer.mux(videoTemp, audioTemp, muxTemp)) {
                     throw IOException("The selected video/audio streams could not be muxed into MP4.")
                 }
@@ -466,7 +504,8 @@ class PlaylistBatchWorker(
 
         val temp = DownloadFilePublisher.createTemporaryFile(directory, workId)
         try {
-            downloadToFile(option.streamUrl, temp)
+            downloadToFile(option.streamUrl, temp, BatchTransferPhase.FILE, report)
+            report(BatchTransferPhase.PROCESSING, 0, 0)
             return DownloadFilePublisher.publish(
                 temp,
                 directory,
@@ -481,12 +520,28 @@ class PlaylistBatchWorker(
         }
     }
 
-    private suspend fun downloadToFile(url: String, target: File) {
+    private suspend fun downloadToFile(
+        url: String,
+        target: File,
+        phase: BatchTransferPhase,
+        report: suspend (BatchTransferPhase, Long, Long) -> Unit,
+    ) {
         val jobContext = currentCoroutineContext()
-        downloadBatchMedia(OkHttpDownloader.sharedClient, url, target) {
-            jobContext.ensureActive()
-            if (isStopped) throw CancellationException("Batch download was stopped.")
-        }
+        var lastUpdate = 0L
+        downloadBatchMedia(
+            OkHttpDownloader.sharedClient, url, target,
+            checkActive = {
+                jobContext.ensureActive()
+                if (isStopped) throw CancellationException("Batch download was stopped.")
+            },
+            onBytes = { bytes, total ->
+                val now = SystemClock.elapsedRealtime()
+                if (bytes == 0L || bytes == total || now - lastUpdate >= NOTIFICATION_UPDATE_INTERVAL_MS) {
+                    lastUpdate = now
+                    report(phase, bytes, total)
+                }
+            },
+        )
     }
 
     private suspend fun failItem(item: BatchJobItemEntity, code: String, message: String) {
