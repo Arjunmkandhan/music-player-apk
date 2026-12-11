@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -37,6 +38,11 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class VideoSettingsScreenTest {
     @get:Rule val compose = createComposeRule()
+
+    private fun option(label: String): SemanticsNodeInteraction {
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(label))
+        return compose.onNodeWithText(label)
+    }
 
     @Test
     fun settingsStayReachableAndKeepTheCurrentQueueAndPosition() {
@@ -81,21 +87,20 @@ class VideoSettingsScreenTest {
             }
 
             compose.onNodeWithContentDescription("Video settings").performClick()
-            compose.onNodeWithText("Audio").performClick()
-            compose.onNodeWithText("Volume").assertExists()
+            option("Audio").performClick()
+            option("Volume").assertExists()
             compose.onNodeWithText("Back").performClick()
-            compose.onNodeWithText("Subtitles").performClick()
-            compose.onNodeWithText("Subtitle timing").assertIsNotEnabled()
+            option("Subtitles").performClick()
+            option("Subtitle timing").assertIsNotEnabled()
             compose.onNodeWithText("Back").performClick()
-            compose.onNodeWithText("Display").performClick()
-            compose.onNodeWithText("Screen fit").performClick()
-            compose.onNodeWithText("Fit").assertIsSelected()
-            compose.onNodeWithText("Crop to fill").performClick()
+            option("Display").performClick()
+            option("Screen fit").performClick()
+            option("Fit").assertIsSelected()
+            option("Crop to fill").performClick()
             compose.onNodeWithText("Back").performClick()
-            compose.onNodeWithText("Playback").performClick()
-            compose.onNodeWithText("Playback speed").performClick()
-            compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("1.5×"))
-            compose.onNodeWithText("1.5×").performClick()
+            option("Playback").performClick()
+            option("Playback speed").performClick()
+            option("1.5×").performClick()
 
             compose.runOnIdle {
                 assertEquals(listOf(701L, 702L), controller.activeQueue.value.map { it.id })

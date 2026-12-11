@@ -277,15 +277,31 @@ internal fun LocalVideoScreen(controller: PlayerController, playlists: PlaylistV
     }
 
     val settingsOpen = panel != null
-    LaunchedEffect(settingsOpen, player, mediaId, state.itemIndex, foreground, pip, settingsRevision) {
+    LaunchedEffect(settingsOpen, player, mediaId, state.itemIndex, state.tracks, foreground, pip, settingsRevision) {
         val id = mediaId ?: return@LaunchedEffect
         if (!settingsOpen || !foreground || pip || player == null) return@LaunchedEffect
-        while (true) {
-            sessionSettings = controller.readVideoSettings(id)
+        sessionSettings = controller.readVideoSettings(id)
+        uptime = SystemClock.uptimeMillis()
+    }
+
+    val sleepDeadline = sessionSettings?.sleepDeadline ?: 0L
+    val showingTimer = panel == Panel.SLEEP || (panel == Panel.SETTINGS && section == VideoSettingsSection.PLAYBACK)
+    LaunchedEffect(sleepDeadline, showingTimer, foreground, pip) {
+        if (!showingTimer || !foreground || pip || sleepDeadline == 0L) return@LaunchedEffect
+        do {
             uptime = SystemClock.uptimeMillis()
-            volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+            if (uptime >= sleepDeadline) break
             delay(1_000)
-        }
+        } while (true)
+    }
+
+    LaunchedEffect(panel, section, foreground, pip) {
+        if (!settingsOpen || section != VideoSettingsSection.AUDIO || !foreground || pip) return@LaunchedEffect
+        do {
+            volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+            if (panel != Panel.VOLUME) break
+            delay(1_000)
+        } while (true)
     }
 
     DisposableEffect(owner) {
@@ -455,7 +471,7 @@ internal fun LocalVideoScreen(controller: PlayerController, playlists: PlaylistV
         val closePanel: () -> Unit = { if (!menuBusy) { panel = null; userAction() } }
         val backToSection: () -> Unit = { if (!menuBusy) panel = Panel.SETTINGS }
         val hasAudio = state.tracks.isTypeSupported(C.TRACK_TYPE_AUDIO)
-        val secondsLeft = (((sessionSettings?.sleepDeadline ?: 0) - uptime).coerceAtLeast(0) + 999) / 1_000
+        val secondsLeft = ((sleepDeadline - uptime).coerceAtLeast(0) + 999) / 1_000
         val sleepSummary = if (secondsLeft == 0L) "Off" else "${videoTime(secondsLeft * 1_000)} left"
         val brightnessSummary = if (brightness < 0f) "System" else "${(brightness * 100).roundToInt()}%"
         val volumeSummary = "${volume * 100 / maxVolume}%"

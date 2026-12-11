@@ -72,3 +72,5 @@ Earlier chronological entries are unchanged in Git at ea0da78dd9c2c1ebe9869b21f0
 
 - Branch `work/remote-playlists-and-browse`, video settings implementation commit after `f8829f1`. Grouped the video controls, added accessible setting rows and level sliders, and read active options through the Media3 session.
 - `python3 scripts/context_map.py --check` and `git diff --cached --check` passed. Android CI is enabled for this commit. Added real-session sleep timer checks and a Compose settings regression for queue and playhead preservation.
+
+- Android CI run #530 passed on `b3ce17f`, including JVM tests, lint, dependency alignment and all APK builds. A separate API 35 emulator run exposed continuous settings recomposition while the sleep timer was off. Refreshed Media3 settings on changes, limited countdown updates to the timer UI and made the device test scroll each settings row into view. The follow-up commit triggers a full CI run.
