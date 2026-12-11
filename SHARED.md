@@ -23,3 +23,5 @@
 | QUALITY-02 lifecycle pass | ChatGPT GPT-6.2 | UI screen flow collection, player UI timers, settings semantics, regression test and verification docs | IMPLEMENTED FOR THIS PASS; lock released; CI/device and remaining QUALITY-02 audit pending |
 
 Claim an explicit path lock here before edits; one owner for memory. Do not change shared model, Room, playback or worker contracts without coordination and a breaking-change record. Original frozen contracts and lock history: docs/HISTORY.md. Current handoff: .agent/memory/handoff.md.
+
+| UIX integration | ChatGPT GPT-6.2 | UI layer, additive Room metadata and migration tests, CI serialization | Integration source committed on `fix/ui-design-integration`; verification pending; no active edit lock |

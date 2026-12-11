@@ -88,7 +88,7 @@ jobs:
           gradle :app:dependencyInsight --dependency kotlinx-serialization-json --configuration debugAndroidTestRuntimeClasspath
 
       - name: Run all JVM tests, lint, and debug/release builds
-        run: gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest --continue --stacktrace
+        run: gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest --continue --stacktrace --no-parallel --max-workers=1
 
       - name: Upload JVM, lint, and Room schema reports
         if: always()

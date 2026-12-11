@@ -7,3 +7,5 @@
 - Next: for any failing run, inspect the failing job and exact SHA, reproduce locally, then rerun the patched head.
 
 - Quality-02 lifecycle pass: remaining direct UI flow collections migrated; position polling and retry countdown now STARTED-scoped. Settings controls expose labelled selection/toggle actions. Latest regression requires hosted compilation and device execution; full adaptive/accessibility audit and analyzer trial remain open.
+
+- UIX integration from `fix/-ui-design` (actual name) into the newer `main`: use integration branch `fix/ui-design-integration`. Reconcile all code on main architecture, run exact-head CI, inspect exported v4 Room schema, verify physical devices before declaring stable.

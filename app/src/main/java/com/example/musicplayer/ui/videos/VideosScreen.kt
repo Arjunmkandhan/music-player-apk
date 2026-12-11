@@ -173,6 +173,7 @@ fun VideosScreen(
                 options = VideoSortOrder.entries.map { it.name to it.label },
                 selectedKey = state.sortOrder.name,
                 descending = state.sortDirection == VideoSortDirection.DESCENDING,
+                directionEnabled = state.sortOrder != VideoSortOrder.CUSTOM,
                 onSelect = { key ->
                     sortPreferences.edit().putString("selected:videos", key).apply()
                     VideoSortOrder.entries.firstOrNull { it.name == key }?.let(viewModel::onSortOrderChange)

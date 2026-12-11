@@ -56,6 +56,39 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
+    fun migrationFromV3AddsVideoDimensionsAndBackfillsPlaylistModifiedTime() {
+        migrationHelper.createDatabase(MODERN_DATABASE, 3).apply {
+            execSQL(
+                "INSERT INTO media_items " +
+                    "(media_id, file_path, folder_path, title, artist, album, duration_ms, size_bytes, date_added_sec, media_type, is_youtube_download) " +
+                    "VALUES (31, '/Movies/legacy.mp4', '/Movies', 'Legacy Video', '', '', 1000, 1024, 1700000000, 'VIDEO', 0)",
+            )
+            execSQL("INSERT INTO playlists (playlist_id, name, created_at) VALUES (41, 'Legacy Mix', 1700000042)")
+
+            AppDatabase.MIGRATION_3_4.migrate(this)
+
+            query("PRAGMA table_info(media_items)").use { cursor ->
+                val columns = mutableSetOf<String>()
+                val nameIndex = cursor.getColumnIndexOrThrow("name")
+                while (cursor.moveToNext()) columns += cursor.getString(nameIndex)
+                assertTrue(columns.containsAll(setOf("video_width_px", "video_height_px", "video_metadata_attempted")))
+            }
+            query("SELECT video_width_px, video_height_px, video_metadata_attempted FROM media_items WHERE media_id = 31").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertTrue(cursor.isNull(0))
+                assertTrue(cursor.isNull(1))
+                assertEquals(0, cursor.getInt(2))
+            }
+            query("SELECT created_at, updated_at FROM playlists WHERE playlist_id = 41").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(1700000042L, cursor.getLong(0))
+                assertEquals(1700000042L, cursor.getLong(1))
+            }
+            close()
+        }
+    }
+
+    @Test
     fun migrationFromV2CreatesIndexedHistorySnapshotTableWithoutMediaForeignKey() {
         migrationHelper.createDatabase(HISTORY_DATABASE, 2).apply {
             AppDatabase.MIGRATION_2_3.migrate(this)
@@ -161,6 +194,117 @@ class AppDatabaseMigrationTest {
         }.exceptionOrNull()
         assertTrue(failure is SQLiteConstraintException)
         assertEquals(listOf("Selection"), dao.observePlaylists().first().map { it.name })
+    }
+
+    @Test
+    fun playlistModifiedTimeChangesForRenameMembershipRemovalAndReorder() = runBlocking {
+        val playlistDao = database.playlistDao()
+        val mediaDao = database.mediaDao()
+        val playlistId = playlistDao.create(PlaylistEntity(name = "Timestamped", createdAt = 1L))
+        val firstId = mediaDao.upsert(
+            MediaItemEntity(filePath = "/Music/a.mp3", folderPath = "/Music", title = "A", artist = "Artist", album = "Album", durationMs = 1000, sizeBytes = 100, dateAddedSec = 1, mediaType = MediaType.AUDIO),
+        )
+        val secondId = mediaDao.upsert(
+            MediaItemEntity(filePath = "/Music/b.mp3", folderPath = "/Music", title = "B", artist = "Artist", album = "Album", durationMs = 1000, sizeBytes = 100, dateAddedSec = 1, mediaType = MediaType.AUDIO),
+        )
+
+        assertEquals(1L, playlistDao.observePlaylists().first().single().updatedAt)
+        playlistDao.addTracksAtEnd(playlistId, listOf(firstId, secondId))
+        val afterAdd = playlistDao.observePlaylists().first().single().updatedAt
+        assertTrue(afterAdd > 1L)
+
+        val renameTime = System.currentTimeMillis() / 1_000L
+        playlistDao.rename(playlistId, "Renamed", renameTime)
+        assertEquals(renameTime, playlistDao.observePlaylists().first().single().updatedAt)
+
+        assertTrue(playlistDao.reorderTracks(playlistId, listOf(secondId, firstId)))
+        val afterReorder = playlistDao.observePlaylists().first().single().updatedAt
+        assertTrue(afterReorder >= renameTime)
+
+        assertEquals(1, playlistDao.removeTracks(playlistId, listOf(firstId)))
+        val afterRemove = playlistDao.observePlaylists().first().single().updatedAt
+        assertTrue(afterRemove >= afterReorder)
+    }
+
+    @Test
+    fun playlistArtworkPreviewReturnsFirstFourTracksInSavedOrder() = runBlocking {
+        val playlistDao = database.playlistDao()
+        val mediaDao = database.mediaDao()
+        val playlistId = playlistDao.create(PlaylistEntity(name = "Artwork", createdAt = 1L))
+        val mediaIds = (1..5).map { index ->
+            mediaDao.upsert(
+                MediaItemEntity(
+                    filePath = "/Music/art-$index.mp3",
+                    folderPath = "/Music",
+                    title = "Track $index",
+                    artist = "Artist",
+                    album = "Album",
+                    durationMs = 1000,
+                    sizeBytes = 100,
+                    dateAddedSec = index.toLong(),
+                    mediaType = MediaType.AUDIO,
+                ),
+            )
+        }
+        playlistDao.addTracksAtEnd(playlistId, mediaIds)
+
+        val artwork = playlistDao.observePlaylistArtwork().first()
+        assertEquals(4, artwork.size)
+        assertEquals(
+            (1..4).map { "/Music/art-$it.mp3" },
+            artwork.map { it.filePath },
+        )
+    }
+
+    @Test
+    fun remotePlaylistArtworkPreviewUsesOnlyDownloadedActiveEntries() = runBlocking {
+        val dynamicDao = database.dynamicPlaylistDao()
+        val mediaDao = database.mediaDao()
+        val now = System.currentTimeMillis()
+        val playlistId = dynamicDao.insertPlaylist(
+            DynamicPlaylistEntity(
+                provider = SourceProvider.SPOTIFY,
+                remotePlaylistId = "artwork-remote",
+                canonicalUrl = "https://open.spotify.com/playlist/artwork-remote",
+                displayName = "Remote Artwork",
+                directoryPath = "/Music/MusicPlayer2/Remote Artwork",
+                orderedEnabled = true,
+                dynamicSyncEnabled = false,
+                createdAt = now,
+                updatedAt = now,
+                lastSuccessfulSyncAt = null,
+            ),
+        )
+        val mediaIds = (1..5).map { index ->
+            mediaDao.upsert(
+                MediaItemEntity(
+                    filePath = "/Music/remote-art-$index.mp3",
+                    folderPath = "/Music",
+                    title = "Remote $index",
+                    artist = "Artist",
+                    album = "Album",
+                    durationMs = 1000,
+                    sizeBytes = 100,
+                    dateAddedSec = index.toLong(),
+                    mediaType = MediaType.AUDIO,
+                ),
+            )
+        }
+        mediaIds.forEachIndexed { index, mediaId ->
+            dynamicDao.insertEntry(
+                occurrence(playlistId, "remote-art-$index", index, index, mediaId, now),
+            )
+        }
+        dynamicDao.insertEntry(
+            occurrence(playlistId, "not-downloaded", 6, 6, null, now),
+        )
+
+        val artwork = dynamicDao.observePlaylistArtwork().first()
+        assertEquals(4, artwork.size)
+        assertEquals(
+            (1..4).map { "/Music/remote-art-$it.mp3" },
+            artwork.map { it.filePath },
+        )
     }
 
     @Test
@@ -445,5 +589,6 @@ class AppDatabaseMigrationTest {
     companion object {
         private const val LEGACY_DATABASE = "room-v1-to-v2-migration-test"
         private const val HISTORY_DATABASE = "room-v2-to-v3-history-migration-test"
+        private const val MODERN_DATABASE = "room-v3-to-v4-uiux-migration-test"
     }
 }

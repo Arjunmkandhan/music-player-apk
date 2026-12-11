@@ -147,3 +147,17 @@ The Media3 session retains ownership of the queue and runtime settings. The Andr
 - Settings theme options expose a single radio action and switches expose a single labelled toggle action with minimum 48dp rows. Added a Compose regression for theme selection, stopped collection and restart catch-up.
 - Prior head `74fd4b2`: [Android CI run 48773101207](https://github.com/Arjunmkandhan/music-player-apk/actions/runs/48773101207) passed all hosted steps. Lifecycle commit `587687f` triggered [run 48785226609](https://github.com/Arjunmkandhan/music-player-apk/actions/runs/48785226609); it was in progress at inspection. New final commit needs its own hosted check.
 - Device/provider tests, physical video/audio controls, narrow/large-text and TalkBack sweeps, and a compatible additional Kotlin analyzer trial remain open. Do not treat a compiled instrumentation APK as executed coverage or reopen historical/out-of-scope release gates.
+
+## UI design branch integration (2026-12-11)
+
+Source `fix/-ui-design` at `171821e`; target baseline `main` at `c9f0708`. Integrated on `fix/ui-design-integration` by porting changes into the newer architecture, not replacing main with the older branch.
+
+| ID | Integration scope | Status |
+|---|---|---|
+| UIX-01 | Persisted, reorderable sort chips and direction; retain current custom reorder contracts | Implemented; CI and device validation pending |
+| UIX-02 | Long-press selection across library, playlist lists/details, and Browse; keep visible select actions and video actions | Implemented; CI and device validation pending |
+| UIX-03/04 | Narrow swipeable playlist pager, wide two-column layout, optional grid, real artwork mosaics, remote actions, safe deletion and section Back handling | Implemented; CI and device validation pending |
+| UIX-05/06 | Full-screen Now Playing dialog with header swipe and shared animated progress; retain video route, service queue and lifecycle collection | Implemented; CI and device validation pending |
+| UIX-07/08 | Additive Room v3→v4 metadata, video resolution, modified timestamps, DAO artwork and transactional deletion; focused tests | Implemented; CI/schema export and device validation pending |
+
+The old branch's documentation history remains in its original ref. Existing remote progress, playback recovery, storage operations, Custom order editor and all video settings stay on the newer main architecture. CI serializes Room KSP work to avoid a v4 schema-export race. Device acceptance remains open.

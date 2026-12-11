@@ -166,6 +166,7 @@ fun PlaylistDetailScreen(
                                 try {
                                     if (viewModel.saveTrackOrder(playlistId, draftIds)) {
                                         sortOrder = PlaylistSortOrder.CUSTOM
+                                        sortPreferences.edit().putString("selected:playlist-detail-$playlistId", PlaylistSortOrder.CUSTOM.name).apply()
                                         draft = null
                                     } else {
                                         reorderError = "Playlist changed. Cancel and reopen reorder."

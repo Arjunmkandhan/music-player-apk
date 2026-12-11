@@ -171,7 +171,7 @@ internal fun RemotePlaylistSection(
                             { Checkbox(checked = selected, onCheckedChange = null) }
                         } else {
                             val meta = metadataById[playlist.playlistId]
-                            {
+                            val actions: @Composable () -> Unit = {
                                 var menu by remember { mutableStateOf(false) }
                                 Box {
                                     IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Actions for ${playlist.name}") }
@@ -183,6 +183,7 @@ internal fun RemotePlaylistSection(
                                     }
                                 }
                             }
+                            actions
                         }
                         PlaylistSummaryRow(
                             name = playlist.name,
