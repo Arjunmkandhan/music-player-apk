@@ -2,6 +2,7 @@ package com.example.musicplayer.ui.browse
 
 // Context: Shared-storage browsing, contextual file actions and selection UI.
 
+import com.example.musicplayer.ui.components.SortChipBar
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -112,13 +113,16 @@ internal fun BrowseScreen(
         }
     }
 
-    val orderedEntries = remember(state.entries, state.sort) {
+    val sortPreferences = remember(context) { context.getSharedPreferences("section_sort_preferences", android.content.Context.MODE_PRIVATE) }
+    var descending by rememberSaveable { mutableStateOf(sortPreferences.getBoolean("direction:browse", false)) }
+    val orderedEntries = remember(state.entries, state.sort, descending) {
         val sort = when (state.sort) {
             BrowseSort.NAME -> compareBy<BrowseEntry> { it.name.lowercase() }
-            BrowseSort.RECENT -> compareByDescending { it.modifiedAt }
-            BrowseSort.SIZE -> compareByDescending { it.size }
+            BrowseSort.RECENT -> compareBy { it.modifiedAt }
+            BrowseSort.SIZE -> compareBy { it.size }
+            BrowseSort.TYPE -> compareBy { if (it.directory) "" else File(it.name).extension.lowercase() }
         }
-        state.entries.sortedWith(compareByDescending<BrowseEntry> { it.directory }.then(sort).thenBy { it.path })
+        state.entries.sortedWith(compareByDescending<BrowseEntry> { it.directory }.then(if (descending) sort.reversed() else sort).thenBy { it.path })
     }
     val visible = remember(orderedEntries, state.query, state.transfer != null) {
         orderedEntries.filter { (state.transfer == null || it.directory) && it.name.contains(state.query.trim(), true) }
@@ -143,7 +147,7 @@ internal fun BrowseScreen(
         } else if (Build.VERSION.SDK_INT <= 28) writePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
     }
 
-    val canGoBack = selected != null || state.directory != null || state.transfer != null
+    val canGoBack = selected != null || state.query.isNotBlank() || state.directory != null || state.transfer != null
     BackHandler(enabled = canGoBack || state.busy) { if (!state.busy) viewModel.back() }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -177,6 +181,7 @@ internal fun BrowseScreen(
                             } else {
                                 val paths = selectedEntries.map { it.path }
                                 val canEdit = state.canWrite && paths.isNotEmpty()
+                                DropdownMenuItem(text = { Text("Open folder") }, enabled = selectedEntries.size == 1 && selectedEntries.single().directory, onClick = { menu = false; viewModel.open(paths.single()) })
                                 DropdownMenuItem(text = { Text("Select all shown") }, onClick = {
                                     menu = false
                                     viewModel.selectVisible(visible.map { it.path })
@@ -233,14 +238,17 @@ internal fun BrowseScreen(
                 value = state.query, onValueChange = viewModel::query, label = { Text("Search this location") },
                 singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             )
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(BrowseSort.entries) { sort ->
-                    FilterChip(selected = state.sort == sort, onClick = { viewModel.sort(sort) }, label = { Text(sort.label) })
-                }
-            }
+            SortChipBar(
+                sectionKey = "browse",
+                options = BrowseSort.entries.map { it.name to it.label },
+                selectedKey = state.sort.name,
+                descending = descending,
+                onSelect = { key -> BrowseSort.entries.firstOrNull { it.name == key }?.let(viewModel::sort) },
+                onToggleDirection = {
+                    descending = !descending
+                    sortPreferences.edit().putBoolean("direction:browse", descending).apply()
+                },
+            )
             PullToRefreshBox(isRefreshing = state.loading, onRefresh = viewModel::refresh, modifier = Modifier.fillMaxSize()) {
                 LazyColumn(Modifier.fillMaxSize()) {
                     if (visible.isEmpty() && !state.loading) item {

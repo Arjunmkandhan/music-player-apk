@@ -2,6 +2,7 @@ package com.example.musicplayer.ui.dynamicplaylists
 
 // Context: Owns remote playlist screen state and user actions.
 
+import com.example.musicplayer.data.local.entity.PlaylistArtworkItem
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -109,6 +110,10 @@ class DynamicPlaylistViewModel(
     val playlists: StateFlow<List<DynamicPlaylistEntity>> = database.dynamicPlaylistDao()
         .observePlaylists()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    val playlistArtwork: StateFlow<Map<Long, List<PlaylistArtworkItem>>> = database.dynamicPlaylistDao()
+        .observePlaylistArtwork().map { items -> items.groupBy { it.playlistId } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyMap())
 
     val jobs: StateFlow<List<BatchJobEntity>> = jobsRepository.observeJobs()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
@@ -330,13 +335,27 @@ class DynamicPlaylistViewModel(
 
     fun setSourceOrder(playlistId: Long, enabled: Boolean) {
         viewModelScope.launch {
-            database.dynamicPlaylistDao().updateOrderPreference(playlistId, enabled, System.currentTimeMillis())
+            try {
+                database.dynamicPlaylistDao().updateOrderPreference(playlistId, enabled, System.currentTimeMillis())
+                _message.value = "Playlist order updated."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _message.value = error.message ?: "Could not update playlist preference."
+            }
         }
     }
 
     fun setDynamicSync(playlistId: Long, enabled: Boolean) {
         viewModelScope.launch {
-            database.dynamicPlaylistDao().updateSyncPreference(playlistId, enabled, System.currentTimeMillis())
+            try {
+                database.dynamicPlaylistDao().updateSyncPreference(playlistId, enabled, System.currentTimeMillis())
+                _message.value = "Dynamic sync preference updated."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _message.value = error.message ?: "Could not update playlist preference."
+            }
         }
     }
 

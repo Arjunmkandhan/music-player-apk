@@ -36,7 +36,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal enum class BrowseSort(val label: String) { NAME("Name"), RECENT("Recent"), SIZE("Size") }
+internal enum class BrowseSort(val label: String) { NAME("Name"), RECENT("Date modified"), SIZE("Size"), TYPE("Type") }
 
 internal data class PendingTransfer(val operation: FileOperation, val paths: List<String>, val origin: String?)
 
@@ -158,6 +158,8 @@ internal class BrowseViewModel private constructor(
         if (current.busy) return
         if (current.selection != null) {
             clearSelection()
+        } else if (current.query.isNotBlank()) {
+            query("")
         } else if (current.directory != null) {
             val path = current.directory
             val atRoot = current.indexed || current.roots.any { it.path == path }

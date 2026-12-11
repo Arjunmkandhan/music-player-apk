@@ -2,6 +2,14 @@ package com.example.musicplayer.ui.components
 
 // Context: Expanded player surface and playback/queue controls.
 
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -86,7 +94,6 @@ fun FullPlayerSheet(
     onDismiss: () -> Unit,
     onOpenVideo: (() -> Unit)? = null,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val currentItem by playerController.currentMediaItem.collectAsStateWithLifecycle()
     val isPlaying by playerController.isPlaying.collectAsStateWithLifecycle()
     val positionMs by playerController.currentPositionMs.collectAsStateWithLifecycle()
@@ -112,22 +119,30 @@ fun FullPlayerSheet(
         }
     }
 
-    ModalBottomSheet(
+    Dialog(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.background,
-        contentColor = MaterialTheme.colorScheme.onBackground,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         val track = currentItem
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().pointerInput(onDismiss) {
+                    var drag = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { drag = 0f },
+                        onDragEnd = { if (drag > 96.dp.toPx()) onDismiss() },
+                        onVerticalDrag = { change, amount -> drag += amount; change.consume() },
+                    )
+                },
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -212,10 +227,12 @@ fun FullPlayerSheet(
                 }
 
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    WavySeekTrack(
+                    WavyProgressTrack(
                         progress = sliderValue / effectiveDuration.toFloat(),
                         isPlaying = isPlaying && !isScrubbing,
                         modifier = Modifier.align(Alignment.Center).fillMaxWidth().height(24.dp),
+                        activeColor = MaterialTheme.colorScheme.primary,
+                        inactiveColor = MaterialTheme.colorScheme.surfaceVariant,
                     )
                     Slider(
                     value = sliderValue,
@@ -373,65 +390,6 @@ fun FullPlayerSheet(
     }
 }
 
-
-@Composable
-private fun WavySeekTrack(
-    progress: Float,
-    isPlaying: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val phaseTransition = rememberInfiniteTransition(label = "seek-wave")
-    val phase by phaseTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * Math.PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1_200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "seek-wave-phase",
-    )
-    val activeColor = MaterialTheme.colorScheme.primary
-    val inactiveColor = MaterialTheme.colorScheme.surfaceVariant
-
-    Canvas(modifier = modifier) {
-        val centerY = size.height / 2f
-        val amplitude = if (isPlaying) size.height * 0.24f else 0f
-        val wavelength = (size.width / 7f).coerceAtLeast(1f)
-        val activePath = androidx.compose.ui.graphics.Path().apply {
-            moveTo(0f, centerY)
-            val samples = size.width.toInt().coerceAtLeast(1)
-            for (sample in 0..samples) {
-                val x = sample.toFloat()
-                val displacement = if (isPlaying) {
-                    kotlin.math.sin(x / wavelength * (2f * Math.PI) + phase) * amplitude
-                } else {
-                    0.0
-                }
-                lineTo(x, centerY + displacement.toFloat())
-            }
-        }
-
-        drawLine(
-            color = inactiveColor,
-            start = androidx.compose.ui.geometry.Offset(0f, centerY),
-            end = androidx.compose.ui.geometry.Offset(size.width, centerY),
-            strokeWidth = 3.dp.toPx(),
-        )
-        drawPath(
-            path = activePath,
-            color = activeColor,
-            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx()),
-        )
-        drawCircle(
-            color = activeColor,
-            radius = 4.dp.toPx(),
-            center = androidx.compose.ui.geometry.Offset(
-                x = size.width * progress.coerceIn(0f, 1f),
-                y = centerY,
-            ),
-        )
-    }
-}
 
 @Composable
 private fun QueueItemRow(

@@ -48,6 +48,8 @@ fun SortChipBar(
     onSelect: (String) -> Unit,
     onToggleDirection: () -> Unit,
     modifier: Modifier = Modifier,
+    onActivate: ((String) -> Boolean)? = null,
+    directionEnabled: Boolean = true,
 ) {
     val context = LocalContext.current
     val prefs = remember(sectionKey) { context.getSharedPreferences("section_sort_preferences", android.content.Context.MODE_PRIVATE) }
@@ -63,24 +65,22 @@ fun SortChipBar(
     var reorderMode by remember(sectionKey) { mutableStateOf(false) }
     var dragAccumulated by remember { mutableFloatStateOf(0f) }
     var draggingKey by remember { mutableStateOf<String?>(null) }
-    var restoredSelection by remember(sectionKey) { mutableStateOf(false) }
     LaunchedEffect(sectionKey, options) {
         val saved = prefs.getString("selected:$sectionKey", null)
         if (saved != null && options.any { it.first == saved } && saved != selectedKey) onSelect(saved)
-        restoredSelection = true
-    }
-    LaunchedEffect(selectedKey, restoredSelection) {
-        if (restoredSelection) prefs.edit().putString("selected:$sectionKey", selectedKey).apply()
     }
     BackHandler(enabled = reorderMode) { reorderMode = false; draggingKey = null; dragAccumulated = 0f }
     val haptic = LocalHapticFeedback.current
-    val wobble = rememberInfiniteTransition(label = "chip-wobble")
-    val rotation by wobble.animateFloat(
-        initialValue = -1.4f,
-        targetValue = 1.4f,
-        animationSpec = infiniteRepeatable(tween(180, easing = LinearEasing), repeatMode = RepeatMode.Reverse),
-        label = "chip-rotation",
-    )
+    val rotation = if (reorderMode) {
+        val wobble = rememberInfiniteTransition(label = "chip-wobble")
+        val angle by wobble.animateFloat(
+            initialValue = -1.4f,
+            targetValue = 1.4f,
+            animationSpec = infiniteRepeatable(tween(180, easing = LinearEasing), repeatMode = RepeatMode.Reverse),
+            label = "chip-rotation",
+        )
+        angle
+    } else 0f
 
     Row(
         modifier = modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 5.dp),
@@ -92,13 +92,20 @@ fun SortChipBar(
                 selected = selectedKey == key,
                 onClick = {
                     if (!reorderMode) {
-                        if (selectedKey == key) onToggleDirection() else onSelect(key)
+                        if (onActivate?.invoke(key) != true) {
+                            if (selectedKey == key) {
+                                if (directionEnabled) onToggleDirection()
+                            } else {
+                                prefs.edit().putString("selected:$sectionKey", key).apply()
+                                onSelect(key)
+                            }
+                        }
                     }
                 },
-                label = { Text(if (selectedKey == key) "$label ${if (descending) "↓" else "↑"}" else label) },
+                label = { Text(if (selectedKey == key && directionEnabled) "$label ${if (descending) "↓" else "↑"}" else label) },
                 modifier = Modifier
                     .graphicsLayer { rotationZ = if (reorderMode) rotation else 0f }
-                    .pointerInput(key, reorderMode, order) {
+                    .pointerInput(key) {
                         detectDragGesturesAfterLongPress(
                             onDragStart = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)

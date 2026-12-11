@@ -2,6 +2,12 @@ package com.example.musicplayer.ui.playlists
 
 // Context: Ordinary playlist detail, order and track actions.
 
+import com.example.musicplayer.ui.components.SortChipBar
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -109,7 +115,16 @@ fun PlaylistDetailScreen(
     var reorderError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val playlistListState = rememberLazyListState()
-    val displayedTracks = remember(localTracks, sortOrder) { sortPlaylistTracks(localTracks, sortOrder) }
+    val sortPreferences = LocalContext.current.getSharedPreferences("section_sort_preferences", android.content.Context.MODE_PRIVATE)
+    var descending by rememberSaveable(playlistId) { mutableStateOf(sortPreferences.getBoolean("direction:playlist-detail-$playlistId", false)) }
+    val displayedTracks = remember(localTracks, sortOrder, descending) {
+        val sorted = sortPlaylistTracks(localTracks, sortOrder)
+        if (descending && sortOrder != PlaylistSortOrder.CUSTOM) sorted.reversed() else sorted
+    }
+    BackHandler(enabled = isSelectionMode && draft == null && !showBulkRemoveConfirmation) {
+        isSelectionMode = false
+        selectedTrackIds = emptySet()
+    }
 
     fun playFrom(index: Int, shuffle: Boolean = false) {
         val track = displayedTracks.getOrNull(index) ?: return
@@ -268,25 +283,25 @@ fun PlaylistDetailScreen(
         }
 
         if (localTracks.isNotEmpty() && !isSelectionMode) {
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(PlaylistSortOrder.entries.size) { index ->
-                    val order = PlaylistSortOrder.entries[index]
-                    val canReorder = order == PlaylistSortOrder.CUSTOM && dbTracks.size > 1
-                    FilterChip(
-                        selected = sortOrder == order,
-                        onClick = {
-                            if (canReorder) {
-                                reorderError = null
-                                draft = dbTracks.map { it.id }
-                            } else sortOrder = order
-                        },
-                        label = { Text(order.label) },
-                        trailingIcon = if (canReorder) {
-                            { Icon(Icons.Rounded.Edit, "Edit custom order", Modifier.size(18.dp)) }
-                        } else null,
-                    )
-                }
-            }
+            SortChipBar(
+                sectionKey = "playlist-detail-$playlistId",
+                options = PlaylistSortOrder.entries.map { it.name to it.label },
+                selectedKey = sortOrder.name,
+                descending = descending,
+                directionEnabled = sortOrder != PlaylistSortOrder.CUSTOM,
+                onSelect = { key -> PlaylistSortOrder.entries.firstOrNull { it.name == key }?.let { sortOrder = it } },
+                onActivate = { key ->
+                    if (key == PlaylistSortOrder.CUSTOM.name && dbTracks.size > 1) {
+                        reorderError = null
+                        draft = dbTracks.map { it.id }
+                        true
+                    } else false
+                },
+                onToggleDirection = {
+                    descending = !descending
+                    sortPreferences.edit().putBoolean("direction:playlist-detail-$playlistId", descending).apply()
+                },
+            )
         }
 
         if (localTracks.isEmpty()) {
@@ -323,6 +338,7 @@ fun PlaylistDetailScreen(
                             selectedTrackIds = if (track.id in selectedTrackIds) selectedTrackIds - track.id
                             else selectedTrackIds + track.id
                         },
+                        onLongPressSelection = { isSelectionMode = true; selectedTrackIds = selectedTrackIds + track.id },
                         onPlay = { playFrom(index) },
                         onRemove = { viewModel.removeTrackFromPlaylist(playlistId, track.id) },
                         dragModifier = if (sortOrder == PlaylistSortOrder.CUSTOM && !isSelectionMode) {
@@ -403,6 +419,7 @@ fun PlaylistDetailScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PlaylistTrackRow(
     track: MediaItemModel,
@@ -411,6 +428,7 @@ private fun PlaylistTrackRow(
     isSelected: Boolean,
     selectionMode: Boolean,
     onToggleSelection: () -> Unit,
+    onLongPressSelection: () -> Unit,
     onPlay: () -> Unit,
     onRemove: () -> Unit,
     dragModifier: Modifier?,
@@ -432,7 +450,7 @@ private fun PlaylistTrackRow(
                     MaterialTheme.colorScheme.surface
                 },
             )
-            .clickable(onClick = if (selectionMode) onToggleSelection else onPlay)
+            .combinedClickable(onClick = if (selectionMode) onToggleSelection else onPlay, onLongClickLabel = "Select track", onLongClick = onLongPressSelection)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
