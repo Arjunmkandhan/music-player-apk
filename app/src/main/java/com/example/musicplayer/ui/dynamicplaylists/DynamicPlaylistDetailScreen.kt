@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -23,9 +24,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.AlertDialog
@@ -69,6 +69,9 @@ import com.example.musicplayer.data.local.entity.DynamicPlaylistEntryEntity
 import com.example.musicplayer.data.local.entity.MediaItemModel
 import com.example.musicplayer.ui.components.LocalMediaArtwork
 import com.example.musicplayer.ui.components.formatDurationMs
+import com.example.musicplayer.ui.playlists.PlaylistReorderList
+import com.example.musicplayer.ui.playlists.PlaylistReorderTrack
+import com.example.musicplayer.ui.playlists.moveTrack
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -119,13 +122,17 @@ fun DynamicPlaylistDetailScreen(
     var draft by rememberSaveable(playlistId) { mutableStateOf<List<Long>?>(null) }
     var saving by remember { mutableStateOf(false) }
     val draftIds = draft
-    val draftMatchesPlaylist = draftIds?.let { it.size == entries.size && it.all(entriesById::containsKey) } == true
+    val draftMatchesPlaylist = draftIds?.let { it.size == entries.size && it.toSet() == entriesById.keys } == true
     var panel by rememberSaveable(playlistId) { mutableStateOf<PlaylistPanel?>(null) }
     var trackId by rememberSaveable(playlistId) { mutableStateOf<Long?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
-    LaunchedEffect(sort, descending, draftIds != null) { listState.scrollToItem(0) }
+    LaunchedEffect(sort, descending) { listState.scrollToItem(0) }
     BackHandler(enabled = draftIds != null && panel == null && trackId == null) { if (!saving) draft = null }
+
+    fun startReorder() {
+        draft = sortDynamicPlaylistEntries(entries, DynamicPlaylistSort.CUSTOM).map { it.entryId }
+    }
 
     fun playFrom(entryId: Long?) {
         scope.launch {
@@ -182,7 +189,7 @@ fun DynamicPlaylistDetailScreen(
                                     DropdownMenuItem(text = { Text("Reorder tracks") }, enabled = entries.size > 1 && !isSyncing,
                                         onClick = {
                                             menuOpen = false
-                                            draft = sortDynamicPlaylistEntries(entries, DynamicPlaylistSort.CUSTOM).map { it.entryId }
+                                            startReorder()
                                         })
                                     HorizontalDivider()
                                     DropdownMenuItem(text = { Text("Playlist settings") }, onClick = { menuOpen = false; panel = PlaylistPanel.SETTINGS })
@@ -222,49 +229,40 @@ fun DynamicPlaylistDetailScreen(
             when {
                 detail == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 playlist == null -> Text("Playlist not found.", Modifier.padding(24.dp))
+                draftIds != null -> {
+                    if (!draftMatchesPlaylist) {
+                        Text("Playlist changed. Cancel and reopen reorder.", Modifier.padding(16.dp))
+                    } else {
+                        PlaylistReorderList(
+                            tracks = draftIds.mapNotNull { id ->
+                                entriesById[id]?.let { PlaylistReorderTrack(id, it.title) }
+                            },
+                            enabled = !saving && !isSyncing,
+                            onMove = { from, to -> draft = draftIds.moveTrack(from, to) },
+                        )
+                    }
+                }
                 entries.isEmpty() -> Text("No playlist tracks have been imported yet.", Modifier.padding(24.dp))
                 else -> {
-                    if (draftIds == null) {
-                        RemoteSortChips(sort, descending, onSort = { next ->
+                    RemoteSortChips(
+                        selected = sort,
+                        descending = descending,
+                        reorderEnabled = entries.size > 1 && !isSyncing,
+                        onReorder = ::startReorder,
+                        onSort = { next ->
                             descending = next.defaultDescending
                             metadataSort = next.takeIf { it.usesDirection }
                             if (!next.usesDirection) viewModel.setSourceOrder(playlistId, next == DynamicPlaylistSort.SOURCE)
-                        }, onToggleDirection = { descending = !descending })
-                    } else if (!draftMatchesPlaylist) {
-                        Text("Playlist changed. Cancel and reopen reorder.", Modifier.padding(16.dp))
-                    }
-
-                    val rows = draftIds?.mapNotNull(entriesById::get) ?: displayedEntries
+                        },
+                        onToggleDirection = { descending = !descending },
+                    )
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-                        items(rows, key = { it.entryId }) { entry ->
-                            if (draftIds != null) {
-                                val index = draftIds.indexOf(entry.entryId)
-                                ListItem(
-                                    headlineContent = { Text(entry.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                                    trailingContent = {
-                                        Row {
-                                            for ((offset, label) in listOf(-1 to "up", 1 to "down")) {
-                                                val target = index + offset
-                                                IconButton(
-                                                    enabled = draftMatchesPlaylist && !saving && target in draftIds.indices,
-                                                    onClick = { draft = draftIds.toMutableList().apply { add(target, removeAt(index)) } },
-                                                ) {
-                                                    Icon(
-                                                        if (offset < 0) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                                                        "Move ${entry.title} $label",
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    },
-                                )
-                            } else {
-                                val media = mediaById[entry.mediaId]
-                                val item = itemsByEntry[entry.entryId]
-                                RemoteTrackRow(entry, media, item, item.transferFrom(transfers), onClick = {
-                                    if (media == null) trackId = entry.entryId else playFrom(entry.entryId)
-                                })
-                            }
+                        items(displayedEntries, key = { it.entryId }) { entry ->
+                            val media = mediaById[entry.mediaId]
+                            val item = itemsByEntry[entry.entryId]
+                            RemoteTrackRow(entry, media, item, item.transferFrom(transfers), onClick = {
+                                if (media == null) trackId = entry.entryId else playFrom(entry.entryId)
+                            })
                         }
                     }
                 }
@@ -313,6 +311,8 @@ private val retryableJobStatuses = setOf(BatchJobStatus.FAILED, BatchJobStatus.C
 private fun RemoteSortChips(
     selected: DynamicPlaylistSort,
     descending: Boolean,
+    reorderEnabled: Boolean,
+    onReorder: () -> Unit,
     onSort: (DynamicPlaylistSort) -> Unit,
     onToggleDirection: () -> Unit,
 ) {
@@ -323,7 +323,15 @@ private fun RemoteSortChips(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(DynamicPlaylistSort.entries) { sort ->
-                FilterChip(selected = sort == selected, onClick = { onSort(sort) }, label = { Text(sort.label) })
+                val canReorder = sort == DynamicPlaylistSort.CUSTOM && reorderEnabled
+                FilterChip(
+                    selected = sort == selected,
+                    onClick = { if (canReorder) onReorder() else onSort(sort) },
+                    label = { Text(sort.label) },
+                    trailingIcon = if (canReorder) {
+                        { Icon(Icons.Rounded.Edit, contentDescription = "Edit custom order", modifier = Modifier.size(18.dp)) }
+                    } else null,
+                )
             }
         }
         if (selected.usesDirection) {

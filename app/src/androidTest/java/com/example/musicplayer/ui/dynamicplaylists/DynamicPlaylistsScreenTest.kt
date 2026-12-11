@@ -33,6 +33,7 @@ import com.example.musicplayer.ui.theme.MusicPlayerTheme
 import com.example.musicplayer.player.PlayerController
 import com.example.musicplayer.ui.playlists.PlaylistsScreen
 import com.example.musicplayer.ui.playlists.PlaylistViewModel
+import com.example.musicplayer.ui.playlists.PlaylistDetailScreen
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.runBlocking
@@ -217,14 +218,22 @@ class DynamicPlaylistsScreenTest {
         composeRule.onNodeWithText("No download jobs yet.").assertExists()
         composeRule.onNodeWithText("Close").performClick()
 
-        composeRule.onNodeWithContentDescription("Playlist options").performClick()
-        composeRule.onNodeWithText("Reorder tracks").performClick()
+        composeRule.onNodeWithText("Custom").performClick()
+        composeRule.onNodeWithText("Reorder tracks").assertExists()
+        composeRule.onNodeWithContentDescription("Move Opening track up").assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription("Move Opening track down").performClick()
+        composeRule.onNodeWithContentDescription("Cancel reorder").performClick()
+        assertEquals(ids, runBlocking { database.dynamicPlaylistDao().getActiveEntryIdsInCustomOrder(playlistId) })
+
+        composeRule.onNodeWithText("Custom").performClick()
+        composeRule.onNodeWithContentDescription("Move Repeated track down").assertIsNotEnabled()
         composeRule.onNodeWithContentDescription("Move Repeated track up").performClick()
         composeRule.onNodeWithText("Save").performClick()
         composeRule.waitUntil(5_000) {
             runBlocking { database.dynamicPlaylistDao().getActiveEntryIdsInCustomOrder(playlistId) } ==
                 listOf(ids[0], ids[2], ids[1])
         }
+        assertEquals(ids, runBlocking { database.dynamicPlaylistDao().getActiveEntries(playlistId).map { it.entryId } })
         waitForTrackMetadata()
         composeRule.onNodeWithContentDescription("Back").performClick()
         composeRule.onNodeWithText("Reopen playlist").performClick()
@@ -233,6 +242,45 @@ class DynamicPlaylistsScreenTest {
         composeRule.onNodeWithText("Play downloaded tracks").performClick()
         composeRule.waitUntil(5_000) { playback.get()?.second == 0 }
         assertEquals(listOf(media[0], media[0], media[1]) to 0, playback.get())
+    }
+
+    @Test
+    fun localCustomChipSavesMovesAndCancelKeepsTheStoredOrder() {
+        val (playlistId, ids) = runBlocking {
+            val id = database.playlistDao().create(PlaylistEntity(name = "Local mix", createdAt = 1))
+            val tracks = listOf("Alpha", "Bravo", "Charlie").map { insertFixtureMedia(it) }
+            database.playlistDao().addTracksAtEnd(id, tracks)
+            id to tracks
+        }
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        lateinit var controller: PlayerController
+        lateinit var localViewModel: PlaylistViewModel
+        instrumentation.runOnMainSync {
+            controller = PlayerController(context)
+            localViewModel = PlaylistViewModel(database.playlistDao(), controller)
+        }
+        try {
+            composeRule.setContent {
+                MusicPlayerTheme(dynamicColor = false) {
+                    PlaylistDetailScreen(playlistId, localViewModel, onBack = {})
+                }
+            }
+            waitForLabel("Custom")
+            composeRule.onNodeWithText("Custom").performClick()
+            composeRule.onNodeWithContentDescription("Move Alpha down").performClick()
+            composeRule.onNodeWithContentDescription("Cancel reorder").performClick()
+            assertEquals(ids, runBlocking { database.playlistDao().getTrackIds(playlistId) })
+
+            composeRule.onNodeWithText("Custom").performClick()
+            composeRule.onNodeWithContentDescription("Move Bravo up").performClick()
+            composeRule.onNodeWithText("Save").performClick()
+            composeRule.waitUntil(5_000) {
+                runBlocking { database.playlistDao().getTrackIds(playlistId) } == listOf(ids[1], ids[0], ids[2])
+            }
+            waitForLabel("Custom")
+        } finally {
+            instrumentation.runOnMainSync { controller.close() }
+        }
     }
 
     private fun waitForTrackMetadata() {

@@ -2,6 +2,7 @@ package com.example.musicplayer.ui.playlists
 
 // Context: Ordinary playlist detail, order and track actions.
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
@@ -39,6 +41,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.runtime.Composable
@@ -49,6 +53,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +71,8 @@ import com.example.musicplayer.data.local.entity.MediaType
 import com.example.musicplayer.ui.components.LocalMediaArtwork
 import com.example.musicplayer.ui.components.FastScroller
 import com.example.musicplayer.ui.components.formatDurationMs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 /**
  * Playlist track listing with lightweight drag-and-drop reordering on the handle icon.
@@ -95,7 +103,11 @@ fun PlaylistDetailScreen(
     var isSelectionMode by remember { mutableStateOf(false) }
     var selectedTrackIds by remember(playlistId) { mutableStateOf<Set<Long>>(emptySet()) }
     var showBulkRemoveConfirmation by remember { mutableStateOf(false) }
-    var sortOrder by remember(playlistId) { mutableStateOf(PlaylistSortOrder.CUSTOM) }
+    var sortOrder by rememberSaveable(playlistId) { mutableStateOf(PlaylistSortOrder.CUSTOM) }
+    var draft by rememberSaveable(playlistId) { mutableStateOf<List<Long>?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    var reorderError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     val playlistListState = rememberLazyListState()
     val displayedTracks = remember(localTracks, sortOrder) { sortPlaylistTracks(localTracks, sortOrder) }
 
@@ -114,6 +126,63 @@ fun PlaylistDetailScreen(
         if (draggingIndex == -1) {
             localTracks = dbTracks
         }
+    }
+
+    val draftIds = draft
+    if (draftIds != null) {
+        val tracksById = remember(dbTracks) { dbTracks.associateBy { it.id } }
+        val valid = draftIds.size == tracksById.size && draftIds.toSet() == tracksById.keys
+        BackHandler { if (!saving) draft = null }
+        Scaffold(
+            modifier = modifier.fillMaxSize(),
+            topBar = {
+                TopAppBar(
+                    title = { Text("Reorder tracks", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    navigationIcon = {
+                        IconButton(enabled = !saving, onClick = { draft = null }) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Cancel reorder")
+                        }
+                    },
+                    actions = {
+                        TextButton(enabled = valid && !saving, onClick = {
+                            saving = true
+                            reorderError = null
+                            scope.launch {
+                                try {
+                                    if (viewModel.saveTrackOrder(playlistId, draftIds)) {
+                                        sortOrder = PlaylistSortOrder.CUSTOM
+                                        draft = null
+                                    } else {
+                                        reorderError = "Playlist changed. Cancel and reopen reorder."
+                                    }
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    reorderError = "Could not save the custom order."
+                                } finally {
+                                    saving = false
+                                }
+                            }
+                        }) { Text("Save") }
+                    },
+                )
+            },
+        ) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                when {
+                    !valid -> Text("Playlist changed. Cancel and reopen reorder.", Modifier.padding(16.dp))
+                    else -> {
+                        reorderError?.let { Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error) }
+                        PlaylistReorderList(
+                            tracks = draftIds.mapNotNull { id -> tracksById[id]?.let { PlaylistReorderTrack(id, it.title) } },
+                            enabled = !saving,
+                            onMove = { from, to -> draft = draftIds.moveTrack(from, to) },
+                        )
+                    }
+                }
+            }
+        }
+        return
     }
 
     val rowStepPx = with(LocalDensity.current) { 68.dp.toPx() }
@@ -139,7 +208,7 @@ fun PlaylistDetailScreen(
                 )
                 Text(
                     text = if (isSelectionMode) "${selectedTrackIds.size} of ${localTracks.size} selected"
-                    else "${localTracks.size} tracks • Drag ≡ to reorder",
+                    else "${localTracks.size} tracks",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -202,7 +271,20 @@ fun PlaylistDetailScreen(
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(PlaylistSortOrder.entries.size) { index ->
                     val order = PlaylistSortOrder.entries[index]
-                    FilterChip(selected = sortOrder == order, onClick = { sortOrder = order }, label = { Text(order.label) })
+                    val canReorder = order == PlaylistSortOrder.CUSTOM && dbTracks.size > 1
+                    FilterChip(
+                        selected = sortOrder == order,
+                        onClick = {
+                            if (canReorder) {
+                                reorderError = null
+                                draft = dbTracks.map { it.id }
+                            } else sortOrder = order
+                        },
+                        label = { Text(order.label) },
+                        trailingIcon = if (canReorder) {
+                            { Icon(Icons.Rounded.Edit, "Edit custom order", Modifier.size(18.dp)) }
+                        } else null,
+                    )
                 }
             }
         }
@@ -279,8 +361,6 @@ fun PlaylistDetailScreen(
                                     if (startIdx >= 0 && finalIdx >= 0 && startIdx != finalIdx) {
                                         viewModel.reorderTracks(
                                             playlistId = playlistId,
-                                            fromIndex = startIdx,
-                                            toIndex = finalIdx,
                                             orderedMediaIds = localTracks.map { it.id },
                                         )
                                     }
@@ -293,9 +373,7 @@ fun PlaylistDetailScreen(
                                 },
                             )
                             }
-                        } else {
-                            Modifier
-                        },
+                        } else null,
                     )
                 }
             }
@@ -335,7 +413,7 @@ private fun PlaylistTrackRow(
     onToggleSelection: () -> Unit,
     onPlay: () -> Unit,
     onRemove: () -> Unit,
-    dragModifier: Modifier,
+    dragModifier: Modifier?,
 ) {
     Row(
         modifier = Modifier
@@ -399,7 +477,7 @@ private fun PlaylistTrackRow(
             }
         }
 
-        if (!selectionMode) Box(
+        if (dragModifier != null) Box(
             modifier = dragModifier
                 .size(36.dp),
             contentAlignment = Alignment.Center,

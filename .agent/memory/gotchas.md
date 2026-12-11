@@ -10,6 +10,7 @@
 - Remote batch transfers use direct-file streams. BatchAudioFile checks for an audio sample before publication, reuse and playback. Single downloads have a separate path.
 - Remote import is public/zero-login, no cookies/credentials; max 100 occurrences. Incomplete manifests only add/reactivate, never archive absent tracks or advance full-sync timestamp.
 - Only explicit full-manifest reconciliation advances the remote sync timestamp. Worker completion records transfer status.
+- Room owns durable remote item state. WorkManager progress carries only current transfer snapshots keyed by item ID and attempt.
 - Ordered/custom/metadata display, explicit Sync, Archive/Purge are separate; no background remote polling; no destructive purge without confirmation.
 - Preserve current player/queue contracts and frozen model definitions in source; old contract snapshot available in docs/HISTORY.md.
 - Browse can rename, move or delete ordinary folders. Managed download folders retain their configured paths, and active playlist downloads guard their files.

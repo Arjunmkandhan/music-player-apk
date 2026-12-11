@@ -8,7 +8,7 @@
 - Browse: P/ui/browse/{BrowseScreen,BrowseViewModel,BrowseDialogs,BrowseShare,BrowseFileProvider}.kt -> P/data/local/{BrowseStorageRepository,StorageFileOperations}.kt; T/data/local/StorageFileOperationsTest.kt.
 - Storage: P/data/local/{AppDatabase,Converters}.kt; P/data/local/{dao,entity}/; migration evidence app/schemas/; I/data/local.
 - Playback: P/player/{PlaybackService,PlayerController,PlaylistQueuePolicy}.kt; P/ui/components/{MiniPlayerBar,FullPlayerSheet}.kt; P/ui/video/LocalVideoScreen.kt; session tools P/player/{VideoPlaybackFeatures,VideoPlaybackStore}.kt; T/ui/video and I/player.
-- Ordinary playlists: P/ui/playlists/ including the reusable PlaylistPicker.kt -> P/data/local/dao/PlaylistDao.kt; T/data/local/dao; T/ui/playlists.
+- Playlists: P/ui/playlists/PlaylistsScreen.kt hosts local and remote sections. Local persistence is P/data/local/dao/PlaylistDao.kt. PlaylistPicker.kt and PlaylistReorderList.kt are shared UI; T/data/local/dao; T/ui/playlists.
 - History: P/ui/history/ -> P/data/local/dao/PlaybackHistoryDao.kt.
 - Permissions/artwork: P/ui/components/{PermissionGate,MediaArtwork}.kt; theme P/ui/theme/.
 - YouTube search/play: P/ui/youtube/ -> P/data/youtube/{YouTubeRepository,OkHttpDownloader,YouTubeModels}.kt.
@@ -17,7 +17,7 @@
 - Remote playlists: P/ui/dynamicplaylists/ -> P/download/{BatchJobRepository,PlaylistBatchWorker,DynamicPlaylistSyncRepository,DynamicPlaylistArchiveRepository,DynamicPlaylistIntegrityRepository}.kt -> P/data/local/dao/{BatchJobDao,DynamicPlaylistDao}.kt; I/download.
 - Remote detail: P/ui/dynamicplaylists/{DynamicPlaylistDetailScreen,DynamicPlaylistOrdering,RemotePlaylistPanels}.kt; T/ui/dynamicplaylists; I/ui/dynamicplaylists.
 - Publishing: P/download/{DownloadFilePublisher,BatchAudioFile,BatchMediaRegistrationRepository}.kt; T/download; I/download.
-- Batch stream selection and transfer: P/download/{BatchDownloadPolicy,BatchMediaTransfer}.kt; T/download/BatchDownloadPolicyTest.kt.
+- Batch stream selection and transfer: P/download/{BatchDownloadPolicy,BatchMediaTransfer,BatchTransferProgress}.kt; T/download/{BatchDownloadPolicyTest,BatchTransferProgressTest}.kt.
 - Matching: P/data/youtube/YouTubeTrackMatcher.kt; T/data/youtube.
 - Settings: P/ui/settings/{AppSettingsRepository,SettingsScreen}.kt; about P/ui/about/AboutScreen.kt.
 - Exact files/symbols: python scripts/context_map.py [query] or --file <filename>; see .agent/skills/task-map/SKILL.md.

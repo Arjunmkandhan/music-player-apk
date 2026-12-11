@@ -61,3 +61,9 @@ Earlier chronological entries are unchanged in Git at ea0da78dd9c2c1ebe9869b21f0
 - Branch `work/remote-playlists-and-browse`, implementation following plan commit `c462cc3`. Changes cover the batch worker, publisher, registration, remote UI, Media3 file URIs, and playback error feedback.
 - `python3 scripts/context_map.py --check` and `git diff --cached --check` passed. Local Gradle 9.5.0 passed `:app:testDebugUnitTest :app:assembleDebugAndroidTest :app:assembleDebug :app:lintDebug` with 141 JVM tests and 0 lint errors (64 warnings). The initial Gradle daemon exited during dexing. A single-worker rerun completed.
 - Hosted CI skipped by request. No device was connected for the Spotify offline playback regression. Task 2 is per-track live download progress.
+
+## 2026-12-11 IST | Codex gpt-6.2-sol | Remote playlist follow-up tasks 2–4
+
+- Branch `work/remote-playlists-and-browse`. Task 2 (`791a35a`) streams per-item WorkManager progress into remote download and track screens. Task 3 (`663c873`) consolidates the playlist overview with live Room counts. Task 4 (this commit) opens the custom-order editor from both playlist details.
+- `python3 scripts/context_map.py --check` and `git diff --cached --check` passed. Local Gradle 9.5.0 passed `:app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug` with 143 JVM tests, both debug APKs, and 0 lint errors (68 warnings).
+- No Android device was connected. Instrumentation coverage for playlist navigation, counts, and order changes compiled. Hosted CI is skipped by request. Task 5 is the remaining video player UI work.

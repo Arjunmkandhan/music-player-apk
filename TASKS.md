@@ -129,4 +129,12 @@ Implement in order on `work/remote-playlists-and-browse`. Each task has its own 
 
 **Task 1 implemented, device verification pending.** A Spotify occurrence keeps its selected YouTube match on retry. Remote batches request direct files, require an audio sample before registration, and atomically replace an invalid managed output after a successful retry. Detail and download counts use the same audio check. Previously invalid tracks offer **Download again**. Media3 receives an encoded local file URI and reports playback errors.
 
-Local checks passed with 141 JVM tests, debug app and instrumentation APK builds, and Android lint (0 errors, 64 warnings). The offline instrumentation regression exercises Room registration and Media3 playback from a path containing `#` and `%`. No device was connected to execute it. Tasks 2–5 are planned.
+Local checks passed with 141 JVM tests, debug app and instrumentation APK builds, and Android lint (0 errors, 64 warnings). The offline instrumentation regression exercises Room registration and Media3 playback from a path containing `#` and `%`. No device was connected to execute it.
+
+**Tasks 2–4 implemented, device verification pending.**
+
+- Remote download cards show active transfers by default and let users expand all track statuses. Playlist detail and track actions also show live progress. A known length gives a percentage. An unknown length gives bytes and an indeterminate bar. Separate video and audio transfers show their own progress before processing. Room continues to own durable job and retry state.
+- Playlists shows Local on the left and Remote on the right on wide layouts, with tabs at narrower widths. Rows display the playlist name and current song count. Remote counts include active imported occurrences, including tracks awaiting download.
+- The Custom chip opens a reorder draft on both detail screens when there are at least two tracks. Move controls edit the draft. Save commits the complete order, and Cancel restores the previous view. Remote duplicates retain their occurrence IDs and the provider's source order is preserved.
+
+Task 5 is planned.
