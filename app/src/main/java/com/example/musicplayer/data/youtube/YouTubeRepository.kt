@@ -24,10 +24,7 @@ import org.schabi.newpipe.extractor.stream.VideoStream
  */
 class YouTubeRepository {
 
-    init {
-        ensureNewPipeInitialized()
-    }
-
+    // Initialize inside each extraction's IO/Result boundary, never during app launch.
     /**
      * Searches YouTube for [query] without API keys or quotas and returns playable video items.
      */

@@ -145,6 +145,8 @@ class NewPipePlaylistParser<Cursor>(
             failure(PlaylistSourceErrorType.NETWORK, error.message ?: "Network request failed.")
         } catch (error: Exception) {
             failure(PlaylistSourceErrorType.EXTRACTION_FAILED, error.message ?: "Playlist extraction failed.")
+        } catch (error: LinkageError) {
+            failure(PlaylistSourceErrorType.EXTRACTION_FAILED, "Remote extractor is incompatible with this Android runtime.")
         }
     }
 
@@ -169,13 +171,13 @@ data class NewPipePageCursor(
 
 /** Production NewPipe page source. Page is opaque to the shared paginator and test fakes. */
 class NewPipePlaylistPageSource(
-    private val service: StreamingService = ServiceList.YouTube,
+    private val service: StreamingService? = null,
 ) : PlaylistPageSource<NewPipePageCursor> {
 
     override suspend fun fetchFirstPage(playlistUrl: String): SourcePlaylistPage<NewPipePageCursor> =
         withContext(Dispatchers.IO) {
             com.example.musicplayer.data.youtube.YouTubeRepository.ensureNewPipeInitialized()
-            val info = PlaylistInfo.getInfo(service, playlistUrl)
+            val info = PlaylistInfo.getInfo(service ?: ServiceList.YouTube, playlistUrl)
             SourcePlaylistPage(
                 metadata = PlaylistMetadata(
                     title = info.name.orEmpty(),
@@ -193,7 +195,8 @@ class NewPipePlaylistPageSource(
         playlistUrl: String,
         cursor: NewPipePageCursor,
     ): SourcePlaylistPage<NewPipePageCursor> = withContext(Dispatchers.IO) {
-        val page = PlaylistInfo.getMoreItems(service, playlistUrl, cursor.page)
+        com.example.musicplayer.data.youtube.YouTubeRepository.ensureNewPipeInitialized()
+        val page = PlaylistInfo.getMoreItems(service ?: ServiceList.YouTube, playlistUrl, cursor.page)
         SourcePlaylistPage(
             tracks = page.items.filterIsInstance<StreamInfoItem>().map { it.toSourceTrack() },
             nextCursor = page.nextPage?.toStableCursor(),

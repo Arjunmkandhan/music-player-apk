@@ -37,6 +37,26 @@ class AppStartupTest {
     }
 
     @Test
+    fun launcherResumesWithStandardStorageAccess() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val packageName = instrumentation.targetContext.packageName
+        val permissions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            listOf(Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            listOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        permissions.forEach { instrumentation.uiAutomation.grantRuntimePermission(packageName, it) }
+
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            instrumentation.waitForIdleSync()
+            assertEquals(Lifecycle.State.RESUMED, scenario.state)
+            scenario.recreate()
+            instrumentation.waitForIdleSync()
+            assertEquals(Lifecycle.State.RESUMED, scenario.state)
+        }
+    }
+
+    @Test
     fun browseProviderExposesSharesheetFilesThroughTemporaryGrants() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val authority = "${context.packageName}.browse-files"

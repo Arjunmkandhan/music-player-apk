@@ -35,7 +35,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -229,11 +228,11 @@ fun PlaylistDetailScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (localTracks.isNotEmpty()) {
+            if (isSelectionMode) {
                 TextButton(onClick = {
-                    isSelectionMode = !isSelectionMode
+                    isSelectionMode = false
                     selectedTrackIds = emptySet()
-                }) { Text(if (isSelectionMode) "Cancel" else "Select") }
+                }) { Text("Cancel") }
             }
         }
 
@@ -341,7 +340,6 @@ fun PlaylistDetailScreen(
                         },
                         onLongPressSelection = { isSelectionMode = true; selectedTrackIds = selectedTrackIds + track.id },
                         onPlay = { playFrom(index) },
-                        onRemove = { viewModel.removeTrackFromPlaylist(playlistId, track.id) },
                         dragModifier = if (sortOrder == PlaylistSortOrder.CUSTOM && !isSelectionMode) {
                             Modifier.pointerInput(track.id) {
                             detectVerticalDragGestures(
@@ -422,7 +420,7 @@ fun PlaylistDetailScreen(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PlaylistTrackRow(
+internal fun PlaylistTrackRow(
     track: MediaItemModel,
     isDragging: Boolean,
     translationY: Float,
@@ -431,7 +429,6 @@ private fun PlaylistTrackRow(
     onToggleSelection: () -> Unit,
     onLongPressSelection: () -> Unit,
     onPlay: () -> Unit,
-    onRemove: () -> Unit,
     dragModifier: Modifier?,
 ) {
     Row(
@@ -483,17 +480,6 @@ private fun PlaylistTrackRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-        }
-
-        if (!selectionMode) {
-            IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = "Remove from playlist",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
         }
 
         if (dragModifier != null) Box(

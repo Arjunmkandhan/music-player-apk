@@ -59,7 +59,12 @@ class YouTubeViewModel(
             initialValue = emptyList(),
         )
 
-    init {
+    private var feedRequested = false
+
+    /** Opening the YouTube screen, not launching the local player, triggers network discovery. */
+    fun loadInitialFeed() {
+        if (feedRequested) return
+        feedRequested = true
         loadTrending()
     }
 

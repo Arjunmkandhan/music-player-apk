@@ -18,7 +18,7 @@ internal class YouTubeRateLimitException(url: String, val retryAfter: String?) :
 /**
  * OkHttp 4.12.0 implementation of NewPipeExtractor's [Downloader].
  *
- * Initialized once at process startup in `MusicPlayerApplication.onCreate()` via
+ * Initialized lazily on the first remote extraction via
  * `NewPipe.init(OkHttpDownloader.instance)`. Shares a single [OkHttpClient] connection pool
  * across extraction requests to minimize socket overhead.
  */

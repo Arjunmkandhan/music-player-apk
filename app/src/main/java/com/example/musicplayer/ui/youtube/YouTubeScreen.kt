@@ -76,6 +76,10 @@ fun YouTubeScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val keyboard = LocalSoftwareKeyboardController.current
 
+    LaunchedEffect(viewModel) {
+        viewModel.loadInitialFeed()
+    }
+
     LaunchedEffect(state.statusMessage) {
         val msg = state.statusMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(msg)

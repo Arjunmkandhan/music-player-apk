@@ -4,6 +4,7 @@ package com.example.musicplayer.ui.components
 
 import android.Manifest
 import android.content.Context
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -71,6 +72,7 @@ fun PermissionGate(
 
     var hasAccess by remember { mutableStateOf(hasAnyMediaAccess(context)) }
     var triggeredGrantCallback by remember { mutableStateOf(false) }
+    var settingsUnavailable by remember { mutableStateOf(false) }
 
     val runtimePermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
@@ -106,15 +108,27 @@ fun PermissionGate(
         content()
     } else {
         StoragePermissionPrompt(
-            isAndroid11OrAbove = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R,
+            isAndroid11OrAbove = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !settingsUnavailable,
             onGrantAllFiles = {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     val intent = Intent(
                         Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
                         Uri.parse("package:${context.packageName}"),
                     )
-                    runCatching { settingsLauncher.launch(intent) }.onFailure {
-                        settingsLauncher.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                    // OEM or updated system Settings may not expose either all-files activity.
+                    // Keep standard media permission available instead of crashing.
+                    try {
+                        settingsLauncher.launch(intent)
+                    } catch (_: ActivityNotFoundException) {
+                        try {
+                            settingsLauncher.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                        } catch (_: ActivityNotFoundException) {
+                            settingsUnavailable = true
+                        } catch (_: SecurityException) {
+                            settingsUnavailable = true
+                        }
+                    } catch (_: SecurityException) {
+                        settingsUnavailable = true
                     }
                 }
             },
