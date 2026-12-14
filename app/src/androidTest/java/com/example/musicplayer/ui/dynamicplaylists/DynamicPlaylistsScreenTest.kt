@@ -16,6 +16,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -278,6 +280,43 @@ class DynamicPlaylistsScreenTest {
                 runBlocking { database.playlistDao().getTrackIds(playlistId) } == listOf(ids[1], ids[0], ids[2])
             }
             waitForLabel("Custom")
+        } finally {
+            instrumentation.runOnMainSync { controller.close() }
+        }
+    }
+
+    @Test
+    fun localRemovalRequiresLongPressAndConfirmationAndPreservesMedia() {
+        val (playlistId, ids) = runBlocking {
+            val id = database.playlistDao().create(PlaylistEntity(name = "Removal mix", createdAt = 1))
+            val tracks = listOf("Alpha", "Bravo").map { insertFixtureMedia(it) }
+            database.playlistDao().addTracksAtEnd(id, tracks)
+            id to tracks
+        }
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        lateinit var controller: PlayerController
+        lateinit var localViewModel: PlaylistViewModel
+        instrumentation.runOnMainSync {
+            controller = PlayerController(context)
+            localViewModel = PlaylistViewModel(database.playlistDao(), controller)
+        }
+        try {
+            composeRule.setContent {
+                MusicPlayerTheme(dynamicColor = false) {
+                    PlaylistDetailScreen(playlistId, localViewModel, onBack = {})
+                }
+            }
+            waitForLabel("Alpha")
+            composeRule.onNodeWithContentDescription("Remove from playlist").assertDoesNotExist()
+            composeRule.onNodeWithText("Select").assertDoesNotExist()
+            composeRule.onNodeWithText("Alpha").performTouchInput { longClick() }
+            composeRule.onNodeWithText("Remove (1)").performClick()
+            composeRule.onNodeWithText("Remove selected tracks?").assertExists()
+            composeRule.onNodeWithText("Remove", substring = false).performClick()
+            composeRule.waitUntil(5_000) {
+                runBlocking { database.playlistDao().getTrackIds(playlistId) } == listOf(ids[1])
+            }
+            assertEquals(true, fixtureFiles.all { it.exists() })
         } finally {
             instrumentation.runOnMainSync { controller.close() }
         }
