@@ -2,12 +2,15 @@
 
 ## Download APK
 
+**Upcoming beta:** [3.0.1-beta (build 5)](docs/releases/3.0.1-beta.md) — includes the playlist removal and startup compatibility fixes. Check [GitHub Releases](https://github.com/Arjunmkandhan/music-player-apk/releases) for the signed APK once CI publishes it; the existing 3.0.0-beta download remains available below.
+
 [![Download Drop 3.0.0-beta APK](https://img.shields.io/badge/Download_APK-3.0.0--beta-2E7D32?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.0.0-beta/drop.apk)
 
 **[Download current beta APK](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.0.0-beta/drop.apk)** · [All releases and older APKs](https://github.com/Arjunmkandhan/music-player-apk/releases) · [Release notes](docs/releases/3.0.0-beta.md)
 
 | Version | Android requirement | Channel | Download |
 | --- | --- | --- | --- |
+| 3.0.1-beta (build 5) | Android 8.0+ (API 26) | Beta | [Release page (when published)](https://github.com/Arjunmkandhan/music-player-apk/releases/tag/v3.0.1-beta) · [Notes](docs/releases/3.0.1-beta.md) |
 | 3.0.0-beta (build 4) | Android 8.0+ (API 26) | Beta | [APK](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.0.0-beta/drop.apk) · [SHA-256](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.0.0-beta/drop.apk.sha256) |
 | 2.0.0 | Historical candidate | Source/notes only | [Notes](V2_RELEASE_NOTES.md) |
 
@@ -24,7 +27,7 @@ Verify the checksum against the release's `drop.apk.sha256` file if desired. If 
 
 ## About
 
-Native Kotlin/Jetpack Compose music and video player for Android. Current version: **3.0.0-beta**, version code **4**, Room schema **4**, compile/target API 36. Beta quality; not certified stable.
+Native Kotlin/Jetpack Compose music and video player for Android. Current source version: **3.0.1-beta**, version code **5**, Room schema **4**, compile/target API 36. Beta quality; not certified stable.
 
 ## Features
 
