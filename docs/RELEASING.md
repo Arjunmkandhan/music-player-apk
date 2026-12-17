@@ -1,6 +1,6 @@
 # APK releases
 
-Public users download `drop.apk` from [GitHub Releases](https://github.com/Arjunmkandhan/music-player-apk/releases); releases are separate from short-lived CI artifacts. Each release is immutable in the workflow: it retains its APK, checksum and tag.
+Public users download `drop-<versionName>.apk` (older releases use `drop.apk`) from [GitHub Releases](https://github.com/Arjunmkandhan/music-player-apk/releases); releases are separate from short-lived CI artifacts. Each release is immutable in the workflow: it retains its APK, checksum and tag.
 
 ## Prepare a release
 
@@ -33,7 +33,7 @@ On macOS, use `base64 -i drop-release.jks | tr -d '\n'` instead. Never commit th
 
 For the first `3.0.0-beta` only, if all signing secrets are absent, CI may use a randomly generated one-time certificate to make a downloadable beta. The key is deleted after signing and cannot be used again; subsequent versions require persistent signing secrets. Users of the one-time beta must back up data and reinstall when moving to a differently signed build. If any signing secret is present but the set is incomplete, publishing fails rather than silently falling back.
 
-The release job signs the actual CI-produced unsigned release APK, verifies its signature, and attaches a SHA-256 digest. It runs only for trusted main pushes or manual main runs after CI passes. Versions containing a hyphen are marked prerelease; the README uses an explicit beta tag because GitHub's latest-release endpoint omits prereleases.
+The release job signs the actual CI-produced unsigned release APK, verifies its signature, and attaches a matching `drop-<versionName>.apk.sha256` digest. It runs only for trusted main pushes or manual main runs after CI passes. Versions containing a hyphen are marked prerelease; the README uses an explicit beta tag because GitHub's latest-release endpoint omits prereleases.
 
 ## Older versions
 
