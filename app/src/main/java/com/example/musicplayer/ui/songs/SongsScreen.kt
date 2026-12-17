@@ -657,7 +657,7 @@ fun AddToPlaylistDialog(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Text(playlist.name, fontWeight = FontWeight.Medium)
+                                Text(playlist.displayName, fontWeight = FontWeight.Medium)
                                 Text(
                                     "${playlist.trackCount} tracks",
                                     style = MaterialTheme.typography.bodySmall,

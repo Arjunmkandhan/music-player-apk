@@ -100,7 +100,6 @@ fun PlaylistDetailScreen(
     val summary by remember(playlistId) { viewModel.observePlaylistSummary(playlistId) }
         .collectAsStateWithLifecycle(initialValue = null)
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
-    val canEditMembership = summary != null && summary?.localSyncFolder == null
 
     var localTracks by remember { mutableStateOf(dbTracks) }
     var draggingIndex by remember { mutableIntStateOf(-1) }
@@ -292,7 +291,7 @@ fun PlaylistDetailScreen(
                 directionEnabled = sortOrder != PlaylistSortOrder.CUSTOM,
                 onSelect = { key -> PlaylistSortOrder.entries.firstOrNull { it.name == key }?.let { sortOrder = it } },
                 onActivate = { key ->
-                    if (canEditMembership && key == PlaylistSortOrder.CUSTOM.name && dbTracks.size > 1) {
+                    if (key == PlaylistSortOrder.CUSTOM.name && dbTracks.size > 1) {
                         reorderError = null
                         draft = dbTracks.map { it.id }
                         true
@@ -339,9 +338,9 @@ fun PlaylistDetailScreen(
                             selectedTrackIds = if (track.id in selectedTrackIds) selectedTrackIds - track.id
                             else selectedTrackIds + track.id
                         },
-                        onLongPressSelection = { if (canEditMembership) { isSelectionMode = true; selectedTrackIds = selectedTrackIds + track.id } },
+                        onLongPressSelection = { isSelectionMode = true; selectedTrackIds = selectedTrackIds + track.id },
                         onPlay = { playFrom(index) },
-                        dragModifier = if (canEditMembership && sortOrder == PlaylistSortOrder.CUSTOM && !isSelectionMode) {
+                        dragModifier = if (sortOrder == PlaylistSortOrder.CUSTOM && !isSelectionMode) {
                             Modifier.pointerInput(track.id) {
                             detectVerticalDragGestures(
                                 onDragStart = {
@@ -403,7 +402,7 @@ fun PlaylistDetailScreen(
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showBulkRemoveConfirmation = false },
             title = { Text("Remove selected tracks?") },
-            text = { Text("The selected tracks will be removed from this playlist. Their files will remain on your device.") },
+            text = { Text(if (summary?.localSyncFolder != null) "Removed tracks stay excluded from automatic sync until you manually add them again. Their files stay on your device." else "The selected tracks will be removed from this playlist. Their files will remain on your device.") },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.removeTracksFromPlaylist(playlistId, selectedTrackIds)

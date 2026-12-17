@@ -35,7 +35,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.musicplayer.data.local.LocalFolderSyncRepository
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import com.example.musicplayer.data.local.entity.toModel
 import com.example.musicplayer.ui.components.PermissionGate
 import com.example.musicplayer.ui.navigation.AppNavGraph
 import com.example.musicplayer.ui.browse.BrowseViewModel
@@ -64,18 +65,18 @@ class MainActivity : ComponentActivity() {
         val database = AppDatabase.getInstance(appContext)
         val mediaRepository = MediaLibraryRepository.create(appContext)
         val localFolderSync = LocalFolderSyncRepository(appContext, database)
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                while (true) {
-                    localFolderSync.refreshAll()
-                    delay(5_000L)
-                }
-            }
-        }
         val youTubeRepository = YouTubeRepository()
         val spotifyTrackMetadataRepository = SpotifyTrackMetadataRepository()
         val downloadRepository = DownloadRepository.create(appContext)
         playerController = ViewModelProvider(this)[PlaybackControllerOwner::class.java].controller
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                localFolderSync.watch { playlistId ->
+                    val tracks = database.playlistDao().observeTracks(playlistId).first().map { it.toModel() }
+                    playerController.reconcilePlaylistQueue(playlistId, tracks)
+                }
+            }
+        }
         val settingsRepository = AppSettingsRepository(appContext)
 
         setContent {

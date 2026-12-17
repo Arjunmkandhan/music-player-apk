@@ -61,6 +61,7 @@ class AppDatabaseMigrationTest {
             execSQL("INSERT INTO playlists (playlist_id, name, created_at) VALUES (41, 'Legacy Mix', 123)")
             AppDatabase.MIGRATION_3_4.migrate(this)
             AppDatabase.MIGRATION_4_5.migrate(this)
+            AppDatabase.MIGRATION_5_6.migrate(this)
             query("SELECT name, local_sync_folder FROM playlists WHERE playlist_id = 41").use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertEquals("Legacy Mix", cursor.getString(0))
@@ -71,7 +72,7 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
-    fun localSyncMembershipIsIdempotentAndReadOnly() = runBlocking {
+    fun localSyncMembershipRespectsPersistentManualEdits() = runBlocking {
         val dao = database.playlistDao()
         val media = database.mediaDao()
         val first = media.upsert(MediaItemEntity(filePath = "/Music/a.mp3", folderPath = "/Music", title = "A", artist = "", album = "", durationMs = 1000, sizeBytes = 10, dateAddedSec = 1, mediaType = MediaType.AUDIO))
@@ -80,17 +81,28 @@ class AppDatabaseMigrationTest {
         assertEquals(id, dao.createLocalSyncedPlaylist("/Music", "Music"))
         dao.replaceLocalSyncedTracks(id, "/Music", listOf(first, first))
         assertEquals(listOf(first), dao.getTrackIds(id))
-        assertEquals(0, dao.addTracksAtEnd(id, listOf(second)))
-        assertEquals(0, dao.removeTracks(id, listOf(first)))
-        assertFalse(dao.reorderTracks(id, listOf(first)))
-        dao.replaceLocalSyncedTracks(id, "/Music", listOf(second))
+        assertEquals(1, dao.removeTracks(id, listOf(first)))
+        dao.replaceLocalSyncedTracks(id, "/Music", listOf(first, second))
         assertEquals(listOf(second), dao.getTrackIds(id))
+        // The exclusion survives media deletion and re-indexing under a different ID.
+        val old = requireNotNull(media.findById(first))
+        media.deleteById(first)
+        val reindexed = media.upsert(old.copy(id = 0))
+        dao.replaceLocalSyncedTracks(id, "/Music", listOf(reindexed, second))
+        assertEquals(listOf(second), dao.getTrackIds(id))
+        assertEquals(1, dao.addTracksAtEnd(id, listOf(reindexed)))
+        assertTrue(dao.reorderTracks(id, listOf(reindexed, second)))
+        val external = media.upsert(old.copy(id = 0, filePath = "/Other/extra.mp3", folderPath = "/Other"))
+        assertEquals(1, dao.addTracksAtEnd(id, listOf(external)))
+        dao.replaceLocalSyncedTracks(id, "/Music", listOf(second, reindexed))
+        assertEquals(listOf(reindexed, second, external), dao.getTrackIds(id))
         assertEquals("Music (local-sync)", dao.observePlaylists().first().single().displayName)
         dao.replaceLocalSyncedTracks(id, "/Music", emptyList())
-        assertTrue(dao.getTrackIds(id).isEmpty())
+        assertEquals(listOf(external), dao.getTrackIds(id))
         dao.delete(id)
-        assertNotNull(media.findById(first))
+        assertNotNull(media.findById(reindexed))
         assertNotNull(media.findById(second))
+        assertNotNull(media.findById(external))
     }
 
     @Test
