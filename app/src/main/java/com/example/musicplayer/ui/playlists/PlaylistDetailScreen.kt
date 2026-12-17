@@ -100,6 +100,7 @@ fun PlaylistDetailScreen(
     val summary by remember(playlistId) { viewModel.observePlaylistSummary(playlistId) }
         .collectAsStateWithLifecycle(initialValue = null)
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
+    val canEditMembership = summary != null && summary?.localSyncFolder == null
 
     var localTracks by remember { mutableStateOf(dbTracks) }
     var draggingIndex by remember { mutableIntStateOf(-1) }
@@ -215,7 +216,7 @@ fun PlaylistDetailScreen(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = summary?.name ?: "Playlist",
+                    text = summary?.displayName ?: "Playlist",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -291,7 +292,7 @@ fun PlaylistDetailScreen(
                 directionEnabled = sortOrder != PlaylistSortOrder.CUSTOM,
                 onSelect = { key -> PlaylistSortOrder.entries.firstOrNull { it.name == key }?.let { sortOrder = it } },
                 onActivate = { key ->
-                    if (key == PlaylistSortOrder.CUSTOM.name && dbTracks.size > 1) {
+                    if (canEditMembership && key == PlaylistSortOrder.CUSTOM.name && dbTracks.size > 1) {
                         reorderError = null
                         draft = dbTracks.map { it.id }
                         true
@@ -310,7 +311,7 @@ fun PlaylistDetailScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "No tracks yet. Add songs from the Library tab.",
+                    text = if (summary?.localSyncFolder != null) "No songs in the synced folder." else "No tracks yet. Add songs from the Library tab.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -338,9 +339,9 @@ fun PlaylistDetailScreen(
                             selectedTrackIds = if (track.id in selectedTrackIds) selectedTrackIds - track.id
                             else selectedTrackIds + track.id
                         },
-                        onLongPressSelection = { isSelectionMode = true; selectedTrackIds = selectedTrackIds + track.id },
+                        onLongPressSelection = { if (canEditMembership) { isSelectionMode = true; selectedTrackIds = selectedTrackIds + track.id } },
                         onPlay = { playFrom(index) },
-                        dragModifier = if (sortOrder == PlaylistSortOrder.CUSTOM && !isSelectionMode) {
+                        dragModifier = if (canEditMembership && sortOrder == PlaylistSortOrder.CUSTOM && !isSelectionMode) {
                             Modifier.pointerInput(track.id) {
                             detectVerticalDragGestures(
                                 onDragStart = {

@@ -56,6 +56,44 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
+    fun localSyncMigrationPreservesOrdinaryPlaylist() {
+        migrationHelper.createDatabase("local-sync-migration.db", 3).apply {
+            execSQL("INSERT INTO playlists (playlist_id, name, created_at) VALUES (41, 'Legacy Mix', 123)")
+            AppDatabase.MIGRATION_3_4.migrate(this)
+            AppDatabase.MIGRATION_4_5.migrate(this)
+            query("SELECT name, local_sync_folder FROM playlists WHERE playlist_id = 41").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("Legacy Mix", cursor.getString(0))
+                assertTrue(cursor.isNull(1))
+            }
+            close()
+        }
+    }
+
+    @Test
+    fun localSyncMembershipIsIdempotentAndReadOnly() = runBlocking {
+        val dao = database.playlistDao()
+        val media = database.mediaDao()
+        val first = media.upsert(MediaItemEntity(filePath = "/Music/a.mp3", folderPath = "/Music", title = "A", artist = "", album = "", durationMs = 1000, sizeBytes = 10, dateAddedSec = 1, mediaType = MediaType.AUDIO))
+        val second = media.upsert(MediaItemEntity(filePath = "/Music/b.mp3", folderPath = "/Music", title = "B", artist = "", album = "", durationMs = 1000, sizeBytes = 10, dateAddedSec = 1, mediaType = MediaType.AUDIO))
+        val id = dao.createLocalSyncedPlaylist("/Music", "Music")
+        assertEquals(id, dao.createLocalSyncedPlaylist("/Music", "Music"))
+        dao.replaceLocalSyncedTracks(id, "/Music", listOf(first, first))
+        assertEquals(listOf(first), dao.getTrackIds(id))
+        assertEquals(0, dao.addTracksAtEnd(id, listOf(second)))
+        assertEquals(0, dao.removeTracks(id, listOf(first)))
+        assertFalse(dao.reorderTracks(id, listOf(first)))
+        dao.replaceLocalSyncedTracks(id, "/Music", listOf(second))
+        assertEquals(listOf(second), dao.getTrackIds(id))
+        assertEquals("Music (local-sync)", dao.observePlaylists().first().single().displayName)
+        dao.replaceLocalSyncedTracks(id, "/Music", emptyList())
+        assertTrue(dao.getTrackIds(id).isEmpty())
+        dao.delete(id)
+        assertNotNull(media.findById(first))
+        assertNotNull(media.findById(second))
+    }
+
+    @Test
     fun migrationFromV3AddsVideoDimensionsAndBackfillsPlaylistModifiedTime() {
         migrationHelper.createDatabase(MODERN_DATABASE, 3).apply {
             execSQL(

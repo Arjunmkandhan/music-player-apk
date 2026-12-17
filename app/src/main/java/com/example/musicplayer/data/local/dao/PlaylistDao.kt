@@ -20,7 +20,7 @@ interface PlaylistDao {
     @Query(
         "SELECT playlists.playlist_id AS playlistId, playlists.name AS name, " +
             "COUNT(playlist_tracks.media_id) AS trackCount, playlists.created_at AS createdAt, " +
-            "playlists.updated_at AS updatedAt " +
+            "playlists.updated_at AS updatedAt, playlists.local_sync_folder AS localSyncFolder " +
             "FROM playlists LEFT JOIN playlist_tracks " +
             "ON playlists.playlist_id = playlist_tracks.playlist_id " +
             "GROUP BY playlists.playlist_id ORDER BY playlists.created_at DESC",
@@ -29,6 +29,37 @@ interface PlaylistDao {
 
     @Query("SELECT * FROM playlists WHERE playlist_id = :playlistId LIMIT 1")
     suspend fun getPlaylist(playlistId: Long): PlaylistEntity?
+
+    @Query("SELECT * FROM playlists WHERE local_sync_folder IS NOT NULL")
+    suspend fun getLocalSyncedPlaylists(): List<PlaylistEntity>
+
+    @Query("SELECT * FROM playlists WHERE local_sync_folder = :folder LIMIT 1")
+    suspend fun findLocalSyncedPlaylist(folder: String): PlaylistEntity?
+
+    @Query("SELECT EXISTS(SELECT 1 FROM playlists WHERE name = :name)")
+    suspend fun nameExists(name: String): Boolean
+
+    @Transaction
+    suspend fun createLocalSyncedPlaylist(folder: String, name: String): Long {
+        findLocalSyncedPlaylist(folder)?.let { return it.playlistId }
+        var candidate = name
+        var suffix = 2
+        while (nameExists(candidate)) candidate = "$name (${suffix++})"
+        return create(PlaylistEntity(name = candidate, createdAt = System.currentTimeMillis() / 1_000L, localSyncFolder = folder))
+    }
+
+    @Query("DELETE FROM playlist_tracks WHERE playlist_id = :playlistId")
+    suspend fun clearTrackRows(playlistId: Long)
+
+    @Transaction
+    suspend fun replaceLocalSyncedTracks(playlistId: Long, folder: String, mediaIds: List<Long>) {
+        if (getPlaylist(playlistId)?.localSyncFolder != folder) return
+        val ids = mediaIds.distinct()
+        if (getTrackIds(playlistId) == ids) return
+        clearTrackRows(playlistId)
+        ids.forEachIndexed { index, id -> addTrack(PlaylistTrackCrossRef(playlistId, id, index)) }
+        touchPlaylist(playlistId, System.currentTimeMillis() / 1_000L)
+    }
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun create(playlist: PlaylistEntity): Long
@@ -62,6 +93,7 @@ interface PlaylistDao {
 
     @Transaction
     suspend fun removeTrack(playlistId: Long, mediaId: Long) {
+        if (getPlaylist(playlistId)?.localSyncFolder != null) return
         if (deleteTrackRow(playlistId, mediaId) > 0) {
             touchPlaylist(playlistId, System.currentTimeMillis() / 1_000L)
         }
@@ -72,6 +104,7 @@ interface PlaylistDao {
 
     @Transaction
     suspend fun removeTracks(playlistId: Long, mediaIds: List<Long>): Int {
+        if (getPlaylist(playlistId)?.localSyncFolder != null) return 0
         val removed = deleteTrackRows(playlistId, mediaIds)
         if (removed > 0) touchPlaylist(playlistId, System.currentTimeMillis() / 1_000L)
         return removed
@@ -106,6 +139,7 @@ interface PlaylistDao {
 
     @Transaction
     suspend fun addTrackAtEnd(playlistId: Long, mediaId: Long): Boolean {
+        if (getPlaylist(playlistId)?.localSyncFolder != null) return false
         val inserted = addTrack(
             PlaylistTrackCrossRef(
                 playlistId = playlistId,
@@ -120,6 +154,7 @@ interface PlaylistDao {
     /** Atomically appends a de-duplicated bulk selection without changing existing positions. */
     @Transaction
     suspend fun addTracksAtEnd(playlistId: Long, mediaIds: List<Long>): Int {
+        if (getPlaylist(playlistId)?.localSyncFolder != null) return 0
         var position = nextTrackPosition(playlistId)
         var inserted = 0
         mediaIds.distinct().forEach { mediaId ->
@@ -141,6 +176,7 @@ interface PlaylistDao {
     /** Persists the displayed order atomically after a drag-and-drop operation. */
     @Transaction
     suspend fun reorderTracks(playlistId: Long, orderedMediaIds: List<Long>): Boolean {
+        if (getPlaylist(playlistId)?.localSyncFolder != null) return false
         val currentIds = getTrackIds(playlistId)
         if (!isValidPlaylistOrder(currentIds, orderedMediaIds)) return false
         orderedMediaIds.forEachIndexed { index, mediaId ->

@@ -41,6 +41,7 @@ internal fun PlaylistPicker(
     var creating by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
     val trimmedName = name.trim()
+    val editablePlaylists = playlists.filter { it.localSyncFolder == null }
     val duplicateName = trimmedName.isNotEmpty() && playlists.any { it.name == trimmedName }
     val dismiss: () -> Unit = {
         if (!saving) {
@@ -70,11 +71,11 @@ internal fun PlaylistPicker(
                             { Text("A playlist with this name already exists.") }
                         } else null,
                     )
-                } else if (playlists.isEmpty()) {
+                } else if (editablePlaylists.isEmpty()) {
                     Text("No playlists yet.")
                 } else {
                     LazyColumn(Modifier.heightIn(max = 240.dp)) {
-                        items(playlists, key = { it.playlistId }) { playlist ->
+                        items(editablePlaylists, key = { it.playlistId }) { playlist ->
                             ListItem(
                                 modifier = Modifier.clickable(enabled = !saving) { onAdd(playlist) },
                                 headlineContent = {
