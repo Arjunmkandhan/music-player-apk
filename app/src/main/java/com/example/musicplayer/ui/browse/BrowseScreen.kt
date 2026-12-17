@@ -182,6 +182,7 @@ internal fun BrowseScreen(
                                 val paths = selectedEntries.map { it.path }
                                 val canEdit = state.canWrite && paths.isNotEmpty()
                                 DropdownMenuItem(text = { Text("Open folder") }, enabled = selectedEntries.size == 1 && selectedEntries.single().directory, onClick = { menu = false; viewModel.open(paths.single()) })
+                                DropdownMenuItem(text = { Text("Local-sync playlist") }, enabled = selectedEntries.size == 1 && selectedEntries.single().directory, onClick = { menu = false; viewModel.syncFolder(selectedEntries.single()) })
                                 DropdownMenuItem(text = { Text("Select all shown") }, onClick = {
                                     menu = false
                                     viewModel.selectVisible(visible.map { it.path })
@@ -276,8 +277,9 @@ internal fun BrowseScreen(
                                 enabled = !state.busy,
                                 onClick = click,
                                 onLongClickLabel = "Show file actions",
-                                onLongClick = if (canSelect) ({
-                                    if (selected != null || entry.mediaType != MediaType.VIDEO) viewModel.toggleSelection(entry.path)
+                                onLongClick = if (canSelect || (state.indexed && entry.directory)) ({
+                                    if (selected == null && entry.directory) openActions = entry.path
+                                    else if (selected != null || entry.mediaType != MediaType.VIDEO) viewModel.toggleSelection(entry.path)
                                     else openActions = entry.path
                                 }) else null,
                             ),
@@ -323,6 +325,7 @@ internal fun BrowseScreen(
             onPlayNext = { viewModel.withMedia(actionEntry) { songs.playNext(it); "Playing next." } },
             onQueue = { viewModel.withMedia(actionEntry) { songs.addToQueue(it); "Added to queue." } },
             onPlaylist = { viewModel.showPlaylistPicker(listOf(actionEntry)) },
+            onLocalSync = { viewModel.syncFolder(actionEntry) },
         )
     }
 

@@ -30,6 +30,13 @@ import com.example.musicplayer.ui.dynamicplaylists.DynamicPlaylistViewModel
 import com.example.musicplayer.player.PlayerController
 import com.example.musicplayer.player.PlaybackControllerOwner
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.example.musicplayer.data.local.LocalFolderSyncRepository
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import com.example.musicplayer.data.local.entity.toModel
 import com.example.musicplayer.ui.components.PermissionGate
 import com.example.musicplayer.ui.navigation.AppNavGraph
 import com.example.musicplayer.ui.browse.BrowseViewModel
@@ -57,10 +64,19 @@ class MainActivity : ComponentActivity() {
         val appContext = applicationContext
         val database = AppDatabase.getInstance(appContext)
         val mediaRepository = MediaLibraryRepository.create(appContext)
+        val localFolderSync = LocalFolderSyncRepository(appContext, database)
         val youTubeRepository = YouTubeRepository()
         val spotifyTrackMetadataRepository = SpotifyTrackMetadataRepository()
         val downloadRepository = DownloadRepository.create(appContext)
         playerController = ViewModelProvider(this)[PlaybackControllerOwner::class.java].controller
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                localFolderSync.watch { playlistId ->
+                    val tracks = database.playlistDao().observeTracks(playlistId).first().map { it.toModel() }
+                    playerController.reconcilePlaylistQueue(playlistId, tracks)
+                }
+            }
+        }
         val settingsRepository = AppSettingsRepository(appContext)
 
         setContent {

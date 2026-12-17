@@ -78,7 +78,7 @@ internal fun PlaylistPicker(
                             ListItem(
                                 modifier = Modifier.clickable(enabled = !saving) { onAdd(playlist) },
                                 headlineContent = {
-                                    Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(playlist.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 },
                                 supportingContent = { Text("${playlist.trackCount} tracks") },
                             )

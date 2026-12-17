@@ -36,12 +36,14 @@ internal fun BrowseActions(
     onPlayNext: () -> Unit,
     onQueue: () -> Unit,
     onPlaylist: () -> Unit,
+    onLocalSync: () -> Unit = {},
 ) {
     AlertDialog(onDismissRequest = onClose, title = { Text(entry.name) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             if (entry.mediaType == MediaType.VIDEO) FileAction("Play as audio", onClose, onPlayAsAudio)
             FileAction("Select", onClose, onSelect)
             FileAction("Details", onClose, onDetails)
+            if (entry.directory) FileAction("Local-sync playlist", onClose, onLocalSync)
             if (entry.mediaType != null) {
                 FileAction("Play next", onClose, onPlayNext)
                 FileAction("Add to queue", onClose, onQueue)

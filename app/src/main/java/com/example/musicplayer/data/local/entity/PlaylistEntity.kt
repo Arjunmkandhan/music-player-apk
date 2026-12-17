@@ -21,6 +21,8 @@ data class PlaylistEntity(
     val createdAt: Long,
     @ColumnInfo(name = "updated_at", defaultValue = "0")
     val updatedAt: Long = createdAt,
+    @ColumnInfo(name = "local_sync_folder")
+    val localSyncFolder: String? = null,
 )
 
 /** Stable playlist summary used by the playlist UI. */
@@ -30,7 +32,10 @@ data class PlaylistModel(
     val trackCount: Int,
     val createdAt: Long,
     val updatedAt: Long = createdAt,
-)
+    val localSyncFolder: String? = null,
+) {
+    val displayName: String get() = if (localSyncFolder != null) "$name (local-sync)" else name
+}
 
 /** First few real media items used to build a playlist artwork mosaic. */
 data class PlaylistArtworkItem(

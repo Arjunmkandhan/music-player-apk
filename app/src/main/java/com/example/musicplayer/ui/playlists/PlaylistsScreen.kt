@@ -204,7 +204,7 @@ private fun LocalPlaylistSection(
                     }
                     items(displayed, key = { it.playlistId }) { playlist ->
                         PlaylistSummaryRow(
-                            name = playlist.name,
+                            name = playlist.displayName,
                             trackCount = playlist.trackCount,
                             artwork = artwork[playlist.playlistId].orEmpty(),
                             grid = grid,

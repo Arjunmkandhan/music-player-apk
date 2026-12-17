@@ -215,7 +215,7 @@ fun PlaylistDetailScreen(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = summary?.name ?: "Playlist",
+                    text = summary?.displayName ?: "Playlist",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -310,7 +310,7 @@ fun PlaylistDetailScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "No tracks yet. Add songs from the Library tab.",
+                    text = if (summary?.localSyncFolder != null) "No songs in the synced folder." else "No tracks yet. Add songs from the Library tab.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -402,7 +402,7 @@ fun PlaylistDetailScreen(
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showBulkRemoveConfirmation = false },
             title = { Text("Remove selected tracks?") },
-            text = { Text("The selected tracks will be removed from this playlist. Their files will remain on your device.") },
+            text = { Text(if (summary?.localSyncFolder != null) "Removed tracks stay excluded from automatic sync until you manually add them again. Their files stay on your device." else "The selected tracks will be removed from this playlist. Their files will remain on your device.") },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.removeTracksFromPlaylist(playlistId, selectedTrackIds)

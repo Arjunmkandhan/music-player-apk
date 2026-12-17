@@ -180,6 +180,14 @@ internal class BrowseViewModel private constructor(
     fun selectVisible(paths: List<String>) = _state.update { it.copy(selection = it.selection.orEmpty() + paths) }
     fun deselectAll() = _state.update { it.copy(selection = emptySet()) }
 
+    fun syncFolder(entry: BrowseEntry) = runOperation(refreshAfter = false) {
+        require(entry.directory)
+        val synchronizer = com.example.musicplayer.data.local.LocalFolderSyncRepository(context, AppDatabase.getInstance(context))
+        synchronizer.create(entry.path, entry.name)
+        clearSelection()
+        "Local-sync playlist ready: ${entry.name}"
+    }
+
     fun showPlaylistPicker(entries: List<BrowseEntry>) {
         if (_state.value.busy) return
         val media = entries.filter { !it.directory && it.mediaType != null }

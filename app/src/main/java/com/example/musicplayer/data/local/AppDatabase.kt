@@ -20,6 +20,7 @@ import com.example.musicplayer.data.local.entity.DynamicPlaylistEntity
 import com.example.musicplayer.data.local.entity.DynamicPlaylistEntryEntity
 import com.example.musicplayer.data.local.entity.MediaItemEntity
 import com.example.musicplayer.data.local.entity.PlaylistEntity
+import com.example.musicplayer.data.local.entity.LocalSyncOverrideEntity
 import com.example.musicplayer.data.local.entity.PlaylistTrackCrossRef
 import com.example.musicplayer.data.local.entity.PlaybackHistoryEntity
 
@@ -29,13 +30,14 @@ import com.example.musicplayer.data.local.entity.PlaybackHistoryEntity
         MediaItemEntity::class,
         PlaylistEntity::class,
         PlaylistTrackCrossRef::class,
+        LocalSyncOverrideEntity::class,
         DynamicPlaylistEntity::class,
         DynamicPlaylistEntryEntity::class,
         BatchJobEntity::class,
         BatchJobItemEntity::class,
         PlaybackHistoryEntity::class,
     ],
-    version = 4,
+    version = 6,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -235,6 +237,24 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Add optional folder ownership without changing existing playlists. */
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `playlists` ADD COLUMN `local_sync_folder` TEXT")
+            }
+        }
+
+        /** Persist user exclusions and explicit additions independently of media row IDs. */
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `local_sync_overrides` (" +
+                        "`playlist_id` INTEGER NOT NULL, `file_path` TEXT NOT NULL, `excluded` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`playlist_id`, `file_path`), FOREIGN KEY(`playlist_id`) REFERENCES `playlists`(`playlist_id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
+                )
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -246,7 +266,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     DATABASE_NAME,
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                     .also { instance = it }
             }
