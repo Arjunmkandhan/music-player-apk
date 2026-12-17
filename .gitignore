@@ -100,3 +100,7 @@ Thumbs.db
 ehthumbs.db
 Desktop.ini
 $RECYCLE.BIN/
+# Disposable repository intelligence cache
+.agent/index-cache/
+__pycache__/
+.venv/

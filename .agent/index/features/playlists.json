@@ -1,0 +1,31 @@
+{
+  "id": "playlists",
+  "title": "Ordinary playlists and ordering",
+  "aliases": [
+    "playlist",
+    "track",
+    "reorder",
+    "add",
+    "remove",
+    "shuffle",
+    "artwork"
+  ],
+  "paths": [
+    "app/src/main/java/com/example/musicplayer/ui/playlists/",
+    "app/src/main/java/com/example/musicplayer/data/local/dao/PlaylistDao.kt",
+    "app/src/main/java/com/example/musicplayer/data/local/dao/PlaylistOrderValidator.kt",
+    "app/src/main/java/com/example/musicplayer/data/local/entity/PlaylistEntity.kt",
+    "app/src/main/java/com/example/musicplayer/data/local/entity/PlaylistTrackCrossRef.kt",
+    "app/src/main/java/com/example/musicplayer/player/PlaylistQueuePolicy.kt",
+    "app/src/main/java/com/example/musicplayer/player/PlayerController.kt"
+  ],
+  "test_candidates": [
+    "app/src/test/java/com/example/musicplayer/data/local/dao/",
+    "app/src/test/java/com/example/musicplayer/ui/playlists/",
+    "app/src/androidTest/java/com/example/musicplayer/ui/playlists/"
+  ],
+  "symbols": [],
+  "contracts": [
+    "Membership removal never deletes media; reorder requires a complete unique permutation."
+  ]
+}

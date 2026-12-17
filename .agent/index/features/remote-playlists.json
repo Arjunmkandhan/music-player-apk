@@ -1,0 +1,41 @@
+{
+  "id": "remote-playlists",
+  "title": "Remote playlist synchronization and recovery",
+  "aliases": [
+    "dynamic",
+    "spotify",
+    "remote",
+    "sync",
+    "purge",
+    "archive",
+    "integrity"
+  ],
+  "paths": [
+    "app/src/main/java/com/example/musicplayer/ui/dynamicplaylists/",
+    "app/src/main/java/com/example/musicplayer/download/DynamicPlaylistSyncRepository.kt",
+    "app/src/main/java/com/example/musicplayer/download/DynamicPlaylistArchiveRepository.kt",
+    "app/src/main/java/com/example/musicplayer/download/DynamicPlaylistIntegrityRepository.kt",
+    "app/src/main/java/com/example/musicplayer/download/BatchJobRepository.kt",
+    "app/src/main/java/com/example/musicplayer/download/PlaylistBatchWorker.kt",
+    "app/src/main/java/com/example/musicplayer/data/local/dao/DynamicPlaylistDao.kt",
+    "app/src/main/java/com/example/musicplayer/data/local/dao/BatchJobDao.kt",
+    "app/src/main/java/com/example/musicplayer/data/local/entity/DynamicPlaylistEntity.kt",
+    "app/src/main/java/com/example/musicplayer/data/local/entity/DynamicPlaylistEntryEntity.kt",
+    "app/src/main/java/com/example/musicplayer/ui/playlists/PlaylistsScreen.kt",
+    "BATCH_ARCHITECTURE.md"
+  ],
+  "test_candidates": [
+    "app/src/test/java/com/example/musicplayer/download/",
+    "app/src/androidTest/java/com/example/musicplayer/download/",
+    "app/src/test/java/com/example/musicplayer/ui/dynamicplaylists/",
+    "app/src/androidTest/java/com/example/musicplayer/ui/dynamicplaylists/",
+    "app/src/androidTest/java/com/example/musicplayer/data/local/AppDatabaseMigrationTest.kt"
+  ],
+  "symbols": [
+    "DynamicPlaylistSyncRepository.sync",
+    "BatchJobRepository.reconcileSyncManifest"
+  ],
+  "contracts": [
+    "Explicit sync only; incomplete manifests cannot archive absent entries or advance full-sync timestamp; confirm purge."
+  ]
+}

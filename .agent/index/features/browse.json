@@ -1,0 +1,28 @@
+{
+  "id": "browse",
+  "title": "Browse and file operations",
+  "aliases": [
+    "folder",
+    "directory",
+    "rename",
+    "move",
+    "copy",
+    "delete",
+    "share"
+  ],
+  "paths": [
+    "app/src/main/java/com/example/musicplayer/ui/browse/",
+    "app/src/main/java/com/example/musicplayer/data/local/BrowseStorageRepository.kt",
+    "app/src/main/java/com/example/musicplayer/data/local/StorageFileOperations.kt",
+    "app/src/main/java/com/example/musicplayer/data/local/LocalFolderSyncRepository.kt",
+    "app/src/main/AndroidManifest.xml",
+    "app/src/main/res/xml/browse_share_paths.xml"
+  ],
+  "test_candidates": [
+    "app/src/test/java/com/example/musicplayer/data/local/StorageFileOperationsTest.kt"
+  ],
+  "symbols": [],
+  "contracts": [
+    "Retain private FileProvider grants and managed-download folder protections."
+  ]
+}

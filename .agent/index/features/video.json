@@ -1,0 +1,33 @@
+{
+  "id": "video",
+  "title": "Local video playback and controls",
+  "aliases": [
+    "video",
+    "pip",
+    "subtitles",
+    "effects",
+    "gestures",
+    "brightness",
+    "resolution",
+    "timer"
+  ],
+  "paths": [
+    "app/src/main/java/com/example/musicplayer/ui/video/",
+    "app/src/main/java/com/example/musicplayer/ui/videos/",
+    "app/src/main/java/com/example/musicplayer/player/VideoPlaybackFeatures.kt",
+    "app/src/main/java/com/example/musicplayer/player/VideoPlaybackStore.kt",
+    "app/src/main/java/com/example/musicplayer/player/PlaybackService.kt",
+    "app/src/main/java/com/example/musicplayer/player/PlayerController.kt",
+    "app/src/main/AndroidManifest.xml"
+  ],
+  "test_candidates": [
+    "app/src/test/java/com/example/musicplayer/ui/video/",
+    "app/src/androidTest/java/com/example/musicplayer/ui/video/",
+    "app/src/test/java/com/example/musicplayer/ui/videos/",
+    "app/src/androidTest/java/com/example/musicplayer/player/"
+  ],
+  "symbols": [],
+  "contracts": [
+    "Use current session state for loops, timer and effects; hardware-dependent behavior requires device tests."
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "id": "playback",
+  "title": "Audio playback, queue and history",
+  "aliases": [
+    "player",
+    "media3",
+    "background",
+    "notification",
+    "seek",
+    "repeat",
+    "shuffle",
+    "history"
+  ],
+  "paths": [
+    "app/src/main/java/com/example/musicplayer/player/",
+    "app/src/main/java/com/example/musicplayer/ui/components/FullPlayerSheet.kt",
+    "app/src/main/java/com/example/musicplayer/ui/components/MiniPlayerBar.kt",
+    "app/src/main/java/com/example/musicplayer/ui/components/WavyProgressTrack.kt",
+    "app/src/main/java/com/example/musicplayer/ui/components/LifecycleFlow.kt",
+    "app/src/main/java/com/example/musicplayer/ui/history/",
+    "app/src/main/java/com/example/musicplayer/data/local/dao/PlaybackHistoryDao.kt",
+    "app/src/main/java/com/example/musicplayer/data/local/entity/PlaybackHistoryEntity.kt",
+    "app/src/main/AndroidManifest.xml"
+  ],
+  "test_candidates": [
+    "app/src/test/java/com/example/musicplayer/ui/playlists/PlaylistQueueReconciliationTest.kt",
+    "app/src/androidTest/java/com/example/musicplayer/player/"
+  ],
+  "symbols": [
+    "PlayerController.playQueue",
+    "PlayerController.reconcilePlaylistQueue",
+    "PlaybackService.onCreate"
+  ],
+  "contracts": [
+    "Media3 service owns playback; preserve queue identities and per-item video-as-audio."
+  ]
+}

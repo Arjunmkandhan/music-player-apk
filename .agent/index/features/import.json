@@ -1,0 +1,28 @@
+{
+  "id": "import",
+  "title": "Public link and playlist import",
+  "aliases": [
+    "spotify",
+    "youtube",
+    "url",
+    "parser",
+    "manifest",
+    "track",
+    "matching",
+    "link"
+  ],
+  "paths": [
+    "app/src/main/java/com/example/musicplayer/ui/linkimport/",
+    "app/src/main/java/com/example/musicplayer/data/source/",
+    "app/src/main/java/com/example/musicplayer/data/youtube/YouTubeTrackMatcher.kt",
+    "app/src/main/java/com/example/musicplayer/download/BatchJobRepository.kt"
+  ],
+  "test_candidates": [
+    "app/src/test/java/com/example/musicplayer/data/source/",
+    "app/src/test/java/com/example/musicplayer/data/youtube/"
+  ],
+  "symbols": [],
+  "contracts": [
+    "Public zero-login import, max 100 occurrences; incomplete manifests never archive absent tracks."
+  ]
+}

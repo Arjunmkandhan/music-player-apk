@@ -1,0 +1,33 @@
+{
+  "id": "database",
+  "title": "Room persistence and migrations",
+  "aliases": [
+    "room",
+    "schema",
+    "dao",
+    "entity",
+    "transaction",
+    "migration",
+    "converter"
+  ],
+  "paths": [
+    "app/src/main/java/com/example/musicplayer/data/local/AppDatabase.kt",
+    "app/src/main/java/com/example/musicplayer/data/local/Converters.kt",
+    "app/src/main/java/com/example/musicplayer/data/local/dao/",
+    "app/src/main/java/com/example/musicplayer/data/local/entity/",
+    "app/schemas/",
+    "app/build.gradle.kts"
+  ],
+  "test_candidates": [
+    "app/src/test/java/com/example/musicplayer/data/local/",
+    "app/src/androidTest/java/com/example/musicplayer/data/local/",
+    "app/src/test/java/com/example/musicplayer/download/",
+    "app/src/androidTest/java/com/example/musicplayer/download/"
+  ],
+  "symbols": [
+    "AppDatabase.getInstance"
+  ],
+  "contracts": [
+    "Read current schema from source; preserve migrations; no destructive fallback. Tracked snapshots may lag CI artifacts."
+  ]
+}

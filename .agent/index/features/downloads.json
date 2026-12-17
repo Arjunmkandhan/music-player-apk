@@ -1,0 +1,36 @@
+{
+  "id": "downloads",
+  "title": "Single and batch downloads",
+  "aliases": [
+    "transfer",
+    "retry",
+    "cancel",
+    "worker",
+    "publish",
+    "mux",
+    "progress"
+  ],
+  "paths": [
+    "app/src/main/java/com/example/musicplayer/download/",
+    "app/src/main/java/com/example/musicplayer/ui/youtube/DownloadsTab.kt",
+    "app/src/main/java/com/example/musicplayer/ui/youtube/FormatSelectionSheet.kt",
+    "app/src/main/java/com/example/musicplayer/ui/youtube/YouTubeDownloadsScreen.kt",
+    "app/src/main/java/com/example/musicplayer/ui/dynamicplaylists/RemotePlaylistDownloadsScreen.kt",
+    "app/src/main/java/com/example/musicplayer/data/local/dao/BatchJobDao.kt",
+    "app/src/main/java/com/example/musicplayer/data/local/entity/BatchJobEntity.kt",
+    "app/src/main/java/com/example/musicplayer/data/local/entity/BatchJobItemEntity.kt",
+    "BATCH_ARCHITECTURE.md",
+    "app/src/main/AndroidManifest.xml"
+  ],
+  "test_candidates": [
+    "app/src/test/java/com/example/musicplayer/download/",
+    "app/src/androidTest/java/com/example/musicplayer/download/"
+  ],
+  "symbols": [
+    "BatchJobRepository.createJob",
+    "PlaylistBatchWorker.doWork"
+  ],
+  "contracts": [
+    "Room owns durable state; WorkManager progress is transient. Preserve cancellation, validation and native muxing; single downloads separate."
+  ]
+}

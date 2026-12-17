@@ -1,0 +1,47 @@
+{
+  "id": "local-sync",
+  "title": "Live folder-backed playlists",
+  "aliases": [
+    "local",
+    "sync",
+    "automatic",
+    "folder",
+    "playlist",
+    "exclusions",
+    "observer",
+    "directory",
+    "synchronization"
+  ],
+  "paths": [
+    "app/src/main/java/com/example/musicplayer/ui/browse/BrowseScreen.kt",
+    "app/src/main/java/com/example/musicplayer/ui/browse/BrowseViewModel.kt",
+    "app/src/main/java/com/example/musicplayer/data/local/LocalFolderSyncRepository.kt",
+    "app/src/main/java/com/example/musicplayer/data/local/StorageScanner.kt",
+    "app/src/main/java/com/example/musicplayer/data/local/dao/PlaylistDao.kt",
+    "app/src/main/java/com/example/musicplayer/data/local/entity/LocalSyncOverrideEntity.kt",
+    "app/src/main/java/com/example/musicplayer/data/local/entity/PlaylistEntity.kt",
+    "app/src/main/java/com/example/musicplayer/data/local/AppDatabase.kt",
+    "app/src/main/java/com/example/musicplayer/ui/playlists/",
+    "app/src/main/java/com/example/musicplayer/MainActivity.kt",
+    "app/src/main/java/com/example/musicplayer/player/PlayerController.kt",
+    "docs/releases/3.0.2-beta.md"
+  ],
+  "test_candidates": [
+    "app/src/test/java/com/example/musicplayer/data/local/dao/LocalSyncOrderTest.kt",
+    "app/src/test/java/com/example/musicplayer/ui/playlists/PlaylistQueueReconciliationTest.kt",
+    "app/src/androidTest/java/com/example/musicplayer/data/local/AppDatabaseMigrationTest.kt"
+  ],
+  "symbols": [
+    "LocalFolderSyncRepository.create",
+    "LocalFolderSyncRepository.watch",
+    "LocalFolderSyncRepository.refreshAll",
+    "PlaylistDao.replaceLocalSyncedTracks",
+    "PlaylistDao.saveLocalSyncOverride",
+    "PlaylistDao.removeTracks",
+    "PlaylistDao.addTracksAtEnd",
+    "PlayerController.reconcilePlaylistQueue"
+  ],
+  "contracts": [
+    "Direct children only; path-based exclusions persist; explicit re-add clears exclusion. Manual additions and order persist. STARTED-scoped FileObserver plus periodic fallback; reopen reconciles. Device behavior unverified."
+  ]
+}

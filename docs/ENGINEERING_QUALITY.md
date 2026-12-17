@@ -12,3 +12,5 @@ Agent checks: `python scripts/context_map.py --check` before Android setup in CI
 
 
 2026-12-11 lifecycle pass: use `collectAsStateWithLifecycle` for direct screen flows, retaining the service/worker as authority. UI-only polling uses `repeatOnLifecycle(STARTED)`; playback history is not a visibility-only stream. Settings theme and switch rows use one accessible action and 48dp minimum height. Instrumentation: `SettingsScreenTest` checks selection and stopped/restarted collection. Existing Android lint remains the enforced analyzer; a separate Kotlin formatter/analyzer needs a pinned-toolchain trial before enabling a new gate.
+
+Repository intelligence gate: use scripts/index-requirements.txt in a virtual environment, run repository_index.py update, stage .agent/index/FILE_INDEX.json, run repository_index.py check and python3 -m unittest discover -s scripts -p 'test_repository_index.py'. See .agent/index/README.md. Dependency/test candidates are not verified semantic coverage.

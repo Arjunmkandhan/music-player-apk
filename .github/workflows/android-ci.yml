@@ -28,6 +28,8 @@ jobs:
     name: JVM tests, lint, and APK builds
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      release_eligible: ${{ steps.release_scope.outputs.eligible }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -37,6 +39,36 @@ jobs:
 
       - name: Check agent context budget and Kotlin ownership map
         run: python3 scripts/context_map.py --check
+
+      - name: Set up index parser
+        run: |
+          python3 -m venv "$RUNNER_TEMP/drop-index"
+          "$RUNNER_TEMP/drop-index/bin/python" -m pip install -r scripts/index-requirements.txt
+          "$RUNNER_TEMP/drop-index/bin/python" scripts/repository_index.py check
+          "$RUNNER_TEMP/drop-index/bin/python" -m unittest discover -s scripts -p test_repository_index.py
+          "$RUNNER_TEMP/drop-index/bin/python" scripts/repository_index.py stats --require-parser
+      - name: Upload generated symbol cache
+        uses: actions/upload-artifact@v4
+        with:
+          name: repository-symbol-index
+          path: .agent/index-cache/*.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+      - name: Determine release eligibility
+        id: release_scope
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          eligible=false
+          if [[ "$EVENT" == workflow_dispatch ]]; then
+            eligible=true
+          elif [[ "$EVENT" == push && -n "$BEFORE" && "$BEFORE" != 0000000000000000000000000000000000000000 ]]; then
+            if git diff --name-only "$BEFORE" HEAD | grep -E '^(app/|gradle/|gradlew|gradle\.properties$|build\.gradle\.kts$|settings\.gradle\.kts$|docs/releases/)'; then eligible=true; fi
+          fi
+          echo "eligible=$eligible" >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK 21
         uses: actions/setup-java@v5
@@ -91,7 +123,7 @@ jobs:
         run: gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest --continue --stacktrace --no-parallel --max-workers=1
 
       - name: Upload unsigned release APK for publishing
-        if: success() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        if: success() && steps.release_scope.outputs.eligible == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         uses: actions/upload-artifact@v4
         with:
           name: release-apk-unsigned
@@ -114,7 +146,7 @@ jobs:
   publish-apk:
     name: Publish signed APK to GitHub Releases
     needs: unit-and-build
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: needs.unit-and-build.outputs.release_eligible == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

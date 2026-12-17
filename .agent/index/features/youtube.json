@@ -1,0 +1,24 @@
+{
+  "id": "youtube",
+  "title": "YouTube browsing and playback",
+  "aliases": [
+    "youtube",
+    "remote",
+    "stream",
+    "search",
+    "trending",
+    "format"
+  ],
+  "paths": [
+    "app/src/main/java/com/example/musicplayer/ui/youtube/",
+    "app/src/main/java/com/example/musicplayer/data/youtube/",
+    "app/src/main/java/com/example/musicplayer/download/DownloadRepository.kt"
+  ],
+  "test_candidates": [
+    "app/src/test/java/com/example/musicplayer/data/youtube/"
+  ],
+  "symbols": [],
+  "contracts": [
+    "Provider behavior is best effort; stream URLs expire."
+  ]
+}

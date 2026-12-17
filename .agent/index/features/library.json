@@ -1,0 +1,37 @@
+{
+  "id": "library",
+  "title": "Local library, scanning and songs",
+  "aliases": [
+    "audio",
+    "music",
+    "scan",
+    "search",
+    "sort",
+    "artwork"
+  ],
+  "paths": [
+    "app/src/main/java/com/example/musicplayer/data/local/StorageScanner.kt",
+    "app/src/main/java/com/example/musicplayer/data/local/LibraryScanScope.kt",
+    "app/src/main/java/com/example/musicplayer/data/local/LibraryScanStateRepository.kt",
+    "app/src/main/java/com/example/musicplayer/data/local/MediaLibraryRepository.kt",
+    "app/src/main/java/com/example/musicplayer/data/local/dao/MediaDao.kt",
+    "app/src/main/java/com/example/musicplayer/data/local/entity/MediaItemEntity.kt",
+    "app/src/main/java/com/example/musicplayer/ui/songs/",
+    "app/src/main/java/com/example/musicplayer/ui/components/MediaArtwork.kt",
+    "app/src/main/java/com/example/musicplayer/ui/components/SortChipBar.kt",
+    "app/src/main/java/com/example/musicplayer/ui/components/FastScroller.kt"
+  ],
+  "test_candidates": [
+    "app/src/test/java/com/example/musicplayer/data/local/LibraryScanScopeTest.kt",
+    "app/src/test/java/com/example/musicplayer/data/local/MediaLibraryRepositorySafetyTest.kt",
+    "app/src/test/java/com/example/musicplayer/ui/songs/",
+    "app/src/test/java/com/example/musicplayer/ui/components/"
+  ],
+  "symbols": [
+    "MediaLibraryRepository.refreshLibrary",
+    "StorageScanner.discoverFiles"
+  ],
+  "contracts": [
+    "Quick scan never deletes rows; full scan reconciles only safely missing accessible paths; IO off Main."
+  ]
+}

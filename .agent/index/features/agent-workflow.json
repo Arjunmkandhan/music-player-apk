@@ -1,0 +1,32 @@
+{
+  "id": "agent-workflow",
+  "title": "Agent instructions and engineering workflow",
+  "aliases": [
+    "index",
+    "context",
+    "agent",
+    "docs",
+    "history",
+    "task",
+    "protocol"
+  ],
+  "paths": [
+    "AGENTS.md",
+    "AGENT_PROTOCOL.md",
+    "ARCHITECTURE.md",
+    "CONTEXT.md",
+    "CLAUDE.md",
+    "GEMINI.md",
+    "TASKS.md",
+    "SHARED.md",
+    "LOGS.md",
+    ".agent/",
+    "scripts/",
+    "docs/"
+  ],
+  "test_candidates": [],
+  "symbols": [],
+  "contracts": [
+    "Source remains authoritative; do not load historical audits by default."
+  ]
+}

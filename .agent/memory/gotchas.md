@@ -5,7 +5,8 @@
 - Private sideload; retain all-files access and .nomedia/custom folder scanning; no Play Store compliance work requested.
 - Quick refresh scans common folders and never deletes rows. Explicit Full Scan reconciles safely missing files only for accessible media types; preserve skipped/unreadable paths. First successful startup scan full, later quick.
 - File traversal, metadata extraction, Room/network/mux work off Main; preserve cancellation and service lifecycle.
-- Room v3 additive migration adds playback_history; preserve snapshots 1–3 and migration tests. Never destructive fallback.
+- Room schema is declared in AppDatabase.kt (currently 6); preserve migrations 1→6 and tracked snapshots 1–3. Later generated snapshots may be CI artifacts; verify separately. Never destructive fallback.
+- Folder-backed playlists preserve path-based manual overrides and direct-child discovery; STARTED-scoped watcher and periodic fallback; reopen reconciles. See ../index/features/local-sync.json.
 - Playlist reorder must be a complete unique permutation; membership removal must not delete media.
 - Remote batch transfers use direct-file streams. BatchAudioFile checks for an audio sample before publication, reuse and playback. Single downloads have a separate path.
 - Remote import is public/zero-login, no cookies/credentials; max 100 occurrences. Incomplete manifests only add/reactivate, never archive absent tracks or advance full-sync timestamp.

@@ -1,0 +1,30 @@
+{
+  "id": "settings-ui",
+  "title": "Settings, theme and common UI",
+  "aliases": [
+    "settings",
+    "theme",
+    "colors",
+    "typography",
+    "about",
+    "components",
+    "material"
+  ],
+  "paths": [
+    "app/src/main/java/com/example/musicplayer/ui/settings/",
+    "app/src/main/java/com/example/musicplayer/ui/theme/",
+    "app/src/main/java/com/example/musicplayer/ui/about/",
+    "app/src/main/java/com/example/musicplayer/ui/components/",
+    "app/src/main/java/com/example/musicplayer/ui/more/",
+    "app/src/main/res/"
+  ],
+  "test_candidates": [
+    "app/src/androidTest/java/com/example/musicplayer/ui/settings/",
+    "app/src/test/java/com/example/musicplayer/ui/components/",
+    "app/src/androidTest/java/com/example/musicplayer/ui/more/"
+  ],
+  "symbols": [],
+  "contracts": [
+    "Retain accessibility, lifecycle-aware collection and shared UI contracts."
+  ]
+}

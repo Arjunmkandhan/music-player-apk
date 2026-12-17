@@ -1,5 +1,5 @@
 # Project map
-- Drop 3.0.0-beta (code 4); Android API 26–36; native Kotlin/Compose; single app module.
+- Drop version/code: see app/build.gradle.kts; Android API 26–36; native Kotlin/Compose; single app module.
 - Prefix P = app/src/main/java/com/example/musicplayer; T = app/src/test/java/com/example/musicplayer; I = app/src/androidTest/java/com/example/musicplayer.
 - Build: app/build.gradle.kts; gradle/libs.versions.toml; settings.gradle.kts. CI: .github/workflows/android-ci.yml.
 - Entry: P/MainActivity.kt (Compose host); P/MusicPlayerApplication.kt (app setup); app/src/main/AndroidManifest.xml (permissions, providers, services); I/AppStartupTest.kt.
@@ -20,5 +20,7 @@
 - Batch stream selection and transfer: P/download/{BatchDownloadPolicy,BatchMediaTransfer,BatchTransferProgress}.kt; T/download/{BatchDownloadPolicyTest,BatchTransferProgressTest}.kt.
 - Matching: P/data/youtube/YouTubeTrackMatcher.kt; T/data/youtube.
 - Settings: P/ui/settings/{AppSettingsRepository,SettingsScreen}.kt; about P/ui/about/AboutScreen.kt.
+- Local-sync: P/data/local/LocalFolderSyncRepository.kt, P/data/local/entity/LocalSyncOverrideEntity.kt, P/data/local/dao/PlaylistDao.kt, P/MainActivity.kt; T/data/local/dao/LocalSyncOrderTest.kt. See ../index/features/local-sync.json.
+- Primary feature catalog: ../index/MASTER_INDEX.md.
 - Exact files/symbols: python scripts/context_map.py [query] or --file <filename>; see .agent/skills/task-map/SKILL.md.
 - Build/test recipes: docs/ENGINEERING_QUALITY.md. Detailed historical decisions: docs/HISTORY.md.

@@ -1,0 +1,26 @@
+{
+  "id": "startup",
+  "title": "Startup, permissions and navigation",
+  "aliases": [
+    "launch",
+    "route",
+    "tabs",
+    "permission"
+  ],
+  "paths": [
+    "app/src/main/java/com/example/musicplayer/MainActivity.kt",
+    "app/src/main/java/com/example/musicplayer/MusicPlayerApplication.kt",
+    "app/src/main/java/com/example/musicplayer/ui/navigation/",
+    "app/src/main/java/com/example/musicplayer/ui/components/PermissionGate.kt",
+    "app/src/main/java/com/example/musicplayer/ui/more/",
+    "app/src/main/AndroidManifest.xml"
+  ],
+  "test_candidates": [
+    "app/src/androidTest/java/com/example/musicplayer/AppStartupTest.kt",
+    "app/src/androidTest/java/com/example/musicplayer/ui/more/"
+  ],
+  "symbols": [],
+  "contracts": [
+    "Preserve service lifecycle, provider registration and permission semantics."
+  ]
+}
