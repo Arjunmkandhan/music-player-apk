@@ -87,6 +87,8 @@ dependencies {
 
     // YouTube & Downloads
     implementation(libs.newpipe.extractor)
+    implementation(libs.google.auth)
+    implementation(libs.androidx.browser)
     implementation(libs.gson)
     implementation(libs.okhttp)
     implementation(libs.androidx.work.runtime.ktx)

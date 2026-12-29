@@ -7,7 +7,11 @@
     "stream",
     "search",
     "trending",
-    "format"
+    "format",
+    "sign-in",
+    "channel",
+    "account",
+    "fullscreen"
   ],
   "paths": [
     "app/src/main/java/com/example/musicplayer/ui/youtube/",
@@ -15,10 +19,14 @@
     "app/src/main/java/com/example/musicplayer/download/DownloadRepository.kt"
   ],
   "test_candidates": [
-    "app/src/test/java/com/example/musicplayer/data/youtube/"
+    "app/src/test/java/com/example/musicplayer/data/youtube/",
+    "app/src/test/java/com/example/musicplayer/ui/youtube/",
+    "app/src/androidTest/java/com/example/musicplayer/ui/youtube/"
   ],
   "symbols": [],
   "contracts": [
-    "Provider behavior is best effort; stream URLs expire."
+    "Provider behavior is best effort; stream URLs expire.",
+    "Only channel metadata uses read-only Google authorization. Public extraction, playback, downloads and import never receive account credentials.",
+    "Watch selection requires a muxed or audio-paired video. Keep the unfiltered bundle for downloads. Preserve position within a video only."
   ]
 }

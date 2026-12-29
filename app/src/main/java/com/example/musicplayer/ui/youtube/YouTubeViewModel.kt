@@ -6,7 +6,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.musicplayer.data.local.MediaLibraryRepository
-import com.example.musicplayer.data.youtube.StreamKind
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import com.example.musicplayer.data.youtube.YouTubeRepository
 import com.example.musicplayer.data.youtube.YouTubeStreamBundle
 import com.example.musicplayer.data.youtube.YouTubeStreamOption
@@ -27,10 +28,15 @@ import kotlinx.coroutines.launch
 
 data class YouTubeUiState(
     val searchQuery: String = "",
+    val submittedQuery: String = "",
     val videos: List<YouTubeVideoItem> = emptyList(),
     val isLoadingFeed: Boolean = false,
     val feedError: String? = null,
     val isLoadingStreams: Boolean = false,
+    val loadingFormats: Boolean = false,
+    val pendingVideo: YouTubeVideoItem? = null,
+    val playbackError: String? = null,
+    val revision: Int = 0,
     val activeBundle: YouTubeStreamBundle? = null,
     val selectedPlayStream: YouTubeStreamOption? = null,
     val isPlayerVisible: Boolean = false,
@@ -59,6 +65,11 @@ class YouTubeViewModel(
             initialValue = emptyList(),
         )
 
+    internal val account = YouTubeAccount(viewModelScope)
+    internal var checkpoint: PlaybackCheckpoint? = null
+    private var feedJob: Job? = null
+    private var watchJob: Job? = null
+    private var formatsJob: Job? = null
     private var feedRequested = false
 
     /** Opening the YouTube screen, not launching the local player, triggers network discovery. */
@@ -86,90 +97,83 @@ class YouTubeViewModel(
         }
     }
 
-    fun loadTrending() {
-        if (_uiState.value.isLoadingFeed) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoadingFeed = true, feedError = null) }
-            youTubeRepository.getTrendingVideos()
-                .onSuccess { list ->
-                    _uiState.update { it.copy(videos = list, isLoadingFeed = false) }
-                }
-                .onFailure { err ->
-                    _uiState.update {
-                        it.copy(
-                            isLoadingFeed = false,
-                            feedError = err.message ?: "Could not load YouTube feed",
-                        )
-                    }
-                }
+    fun refreshFeed() = showFeed(_uiState.value.submittedQuery, refresh = true)
+
+    fun showFeed(query: String, refresh: Boolean = false) {
+        feedJob?.cancel()
+        _uiState.update {
+            it.copy(
+                searchQuery = if (refresh) it.searchQuery else query,
+                submittedQuery = query,
+                videos = if (query == it.submittedQuery) it.videos else emptyList(),
+                isLoadingFeed = true, feedError = null,
+            )
+        }
+        feedJob = viewModelScope.launch {
+            val result = if (query.isBlank()) youTubeRepository.getTrendingVideos()
+                else youTubeRepository.searchVideos(query)
+            ensureActive()
+            _uiState.update { state ->
+                state.copy(
+                    videos = result.getOrNull()?.distinctBy { it.url } ?: state.videos,
+                    isLoadingFeed = false,
+                    feedError = if (result.isFailure) "Couldn't load videos. Check your connection and try again." else null,
+                )
+            }
         }
     }
 
-    fun submitSearch() {
-        if (_uiState.value.isLoadingFeed) return
-        val query = _uiState.value.searchQuery.trim()
-        if (query.isEmpty()) {
-            loadTrending()
-            return
-        }
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoadingFeed = true, feedError = null) }
-            youTubeRepository.searchVideos(query)
-                .onSuccess { list ->
-                    _uiState.update { it.copy(videos = list, isLoadingFeed = false) }
-                }
-                .onFailure { err ->
-                    _uiState.update {
-                        it.copy(
-                            isLoadingFeed = false,
-                            feedError = err.message ?: "YouTube search failed",
-                        )
-                    }
-                }
-        }
-    }
+    fun loadTrending() = showFeed("")
 
     fun openVideoPlayer(video: YouTubeVideoItem) {
-        // Pause local audio service so video playback never overlaps background music.
-        playerController.pause()
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoadingStreams = true) }
-            youTubeRepository.getStreamOptions(video.url)
-                .onSuccess { bundle ->
-                    val defaultStream = pickDefaultPlaybackStream(bundle.streams)
-                    _uiState.update {
-                        it.copy(
-                            isLoadingStreams = false,
-                            activeBundle = bundle,
-                            selectedPlayStream = defaultStream,
-                            isPlayerVisible = defaultStream != null,
-                            statusMessage = if (defaultStream == null) {
-                                "No playable stream found for this video"
-                            } else {
-                                null
-                            },
-                        )
-                    }
-                }
-                .onFailure { err ->
-                    _uiState.update {
-                        it.copy(
-                            isLoadingStreams = false,
-                            statusMessage = err.message ?: "Failed to extract video streams",
-                        )
-                    }
-                }
+        watchJob?.cancel()
+        val previous = _uiState.value
+        val retry = previous.activeBundle?.video?.url == video.url
+        if (!retry) checkpoint = null
+        _uiState.update {
+            it.copy(
+                pendingVideo = video, isLoadingStreams = true, playbackError = null,
+                activeBundle = if (retry) it.activeBundle else null,
+                selectedPlayStream = if (retry) it.selectedPlayStream else null,
+                isPlayerVisible = true,
+            )
+        }
+        watchJob = viewModelScope.launch {
+            val bundle = youTubeRepository.getStreamOptions(video.url).getOrNull()
+            ensureActive()
+            val options = playbackOptions(bundle?.streams.orEmpty())
+            val selected = options.firstOrNull { retry && it.id == previous.selectedPlayStream?.id }
+                ?: defaultPlayback(options)
+            if (selected != null) playerController.pause()
+            _uiState.update {
+                it.copy(
+                    isLoadingStreams = false,
+                    activeBundle = if (selected != null) bundle else it.activeBundle,
+                    selectedPlayStream = selected ?: it.selectedPlayStream,
+                    revision = if (selected != null) it.revision + 1 else it.revision,
+                    playbackError = when {
+                        bundle == null -> "Couldn't load this video. Check your connection or try again."
+                        selected == null -> "No video with audio is available. Check download formats."
+                        else -> null
+                    },
+                )
+            }
         }
     }
 
     fun selectPlaybackStream(option: YouTubeStreamOption) {
-        _uiState.update { it.copy(selectedPlayStream = option) }
+        _uiState.update { it.copy(selectedPlayStream = option, playbackError = null) }
     }
 
     fun closePlayer() {
+        watchJob?.cancel()
+        checkpoint = null
         _uiState.update {
             it.copy(
                 isPlayerVisible = false,
+                isLoadingStreams = false,
+                pendingVideo = null,
+                playbackError = null,
                 activeBundle = null,
                 selectedPlayStream = null,
             )
@@ -177,36 +181,30 @@ class YouTubeViewModel(
     }
 
     fun openFormatSheet(video: YouTubeVideoItem) {
+        formatsJob?.cancel()
         val existing = _uiState.value.activeBundle
         if (existing != null && existing.video.url == video.url) {
-            _uiState.update { it.copy(formatSheetBundle = existing) }
+            openFormatSheetFromPlayer()
             return
         }
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoadingStreams = true) }
-            youTubeRepository.getStreamOptions(video.url)
-                .onSuccess { bundle ->
-                    _uiState.update {
-                        it.copy(
-                            isLoadingStreams = false,
-                            formatSheetBundle = bundle,
-                        )
-                    }
-                }
-                .onFailure { err ->
-                    _uiState.update {
-                        it.copy(
-                            isLoadingStreams = false,
-                            statusMessage = err.message ?: "Could not load download formats",
-                        )
-                    }
-                }
+        formatsJob = viewModelScope.launch {
+            _uiState.update { it.copy(loadingFormats = true) }
+            val result = youTubeRepository.getStreamOptions(video.url)
+            ensureActive()
+            _uiState.update {
+                it.copy(
+                    loadingFormats = false,
+                    formatSheetBundle = result.getOrNull(),
+                    statusMessage = if (result.isFailure) "Could not load download formats" else it.statusMessage,
+                )
+            }
         }
     }
 
     fun openFormatSheetFromPlayer() {
         val current = _uiState.value.activeBundle ?: return
-        _uiState.update { it.copy(formatSheetBundle = current) }
+        formatsJob?.cancel()
+        _uiState.update { it.copy(loadingFormats = false, formatSheetBundle = current) }
     }
 
     fun dismissFormatSheet() {
@@ -304,14 +302,6 @@ class YouTubeViewModel(
                 _uiState.update { it.copy(statusMessage = "File not found on storage") }
             }
         }
-    }
-
-    private fun pickDefaultPlaybackStream(streams: List<YouTubeStreamOption>): YouTubeStreamOption? {
-        // Prefer 720p adaptive paired or 360p muxed for fast startup.
-        return streams.firstOrNull { it.kind == StreamKind.VIDEO_ONLY && it.resolution == "720p" && it.pairedAudioUrl != null }
-            ?: streams.firstOrNull { it.kind == StreamKind.MUXED_VIDEO }
-            ?: streams.firstOrNull { it.kind == StreamKind.VIDEO_ONLY && it.pairedAudioUrl != null }
-            ?: streams.firstOrNull()
     }
 
     companion object {

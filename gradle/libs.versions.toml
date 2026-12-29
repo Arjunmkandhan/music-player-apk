@@ -17,12 +17,16 @@ work = "2.12.0"
 coil = "3.0.4"
 okhttp = "4.12.0"
 newpipe = "0.26.5"
+googleAuth = "21.5.1"
+browser = "1.8.0"
 gson = "2.13.2"
 desugar = "2.1.5"
 navigation = "2.9.0"
 kotlinxSerialization = "1.8.1"
 
 [libraries]
+google-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "googleAuth" }
+androidx-browser = { module = "androidx.browser:browser", version.ref = "browser" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }

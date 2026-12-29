@@ -1,51 +1,33 @@
 package com.example.musicplayer.ui.youtube
 
-// Context: Video playback surface for selected YouTube media.
+// Context: Media3 watch surface shared by inline and immersive YouTube playback.
 
-import android.net.Uri
 import android.view.ViewGroup
-import android.widget.FrameLayout
-import androidx.annotation.OptIn
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -57,172 +39,129 @@ import com.example.musicplayer.data.youtube.StreamKind
 import com.example.musicplayer.data.youtube.YouTubeStreamBundle
 import com.example.musicplayer.data.youtube.YouTubeStreamOption
 
-/**
- * Ad-free Media3 [ExoPlayer] video surface for YouTube streams with instant resolution switching.
- *
- * Uses [MergingMediaSource] when playing high-resolution adaptive streams (>= 480p/720p/1080p/4K)
- * so video-only + M4A audio stay in sync, and properly pauses/releases hardware decoders on
- * lifecycle `ON_STOP` and composable disposal.
- */
-@OptIn(UnstableApi::class)
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-fun YouTubePlayerView(
+internal fun YouTubePlayerView(
     bundle: YouTubeStreamBundle,
-    selectedStream: YouTubeStreamOption,
-    onSelectStream: (YouTubeStreamOption) -> Unit,
-    onDownloadClick: () -> Unit,
-    onClose: () -> Unit,
-    modifier: Modifier = Modifier,
+    stream: YouTubeStreamOption,
+    state: YouTubeUiState,
+    viewModel: YouTubeViewModel,
+    modifier: Modifier,
 ) {
+    val url = bundle.video.url
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-
-    val dataSourceFactory = remember {
-        DefaultHttpDataSource.Factory()
-            .setUserAgent(OkHttpDownloader.DESKTOP_USER_AGENT)
-            .setAllowCrossProtocolRedirects(true)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val initial = remember(url) { viewModel.checkpoint?.forVideo(url) ?: PlaybackCheckpoint(url) }
+    val player = remember(context, url) {
+        ExoPlayer.Builder(context)
+            .setSeekBackIncrementMs(10_000)
+            .setSeekForwardIncrementMs(10_000)
+            .setAudioAttributes(AudioAttributes.DEFAULT, true)
+            .setHandleAudioBecomingNoisy(true)
+            .build().apply { setPlaybackSpeed(initial.speed) }
     }
-
-    val exoPlayer = remember(context) {
-        ExoPlayer.Builder(context).build()
-    }
-
-    LaunchedEffect(selectedStream.id) {
-        val resumePosition = exoPlayer.currentPosition.coerceAtLeast(0L)
-        val pairedAudio = selectedStream.pairedAudioUrl
-        if (selectedStream.kind == StreamKind.VIDEO_ONLY && !pairedAudio.isNullOrBlank()) {
-            val mediaSourceFactory = ProgressiveMediaSource.Factory(dataSourceFactory)
-            val videoSource = mediaSourceFactory.createMediaSource(
-                MediaItem.fromUri(Uri.parse(selectedStream.streamUrl)),
-            )
-            val audioSource = mediaSourceFactory.createMediaSource(
-                MediaItem.fromUri(Uri.parse(pairedAudio)),
-            )
-            exoPlayer.setMediaSource(MergingMediaSource(videoSource, audioSource))
-        } else {
-            val mediaSource = ProgressiveMediaSource.Factory(dataSourceFactory)
-                .createMediaSource(MediaItem.fromUri(Uri.parse(selectedStream.streamUrl)))
-            exoPlayer.setMediaSource(mediaSource)
+    var fullscreen by rememberSaveable(url) { mutableStateOf(false) }
+    var failed by remember(player) { mutableStateOf(false) }
+    var playing by remember(player) { mutableStateOf(false) }
+    DisposableEffect(player, lifecycle) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+            override fun onPlayerError(error: PlaybackException) { failed = true }
         }
-        exoPlayer.prepare()
-        if (resumePosition > 0L) exoPlayer.seekTo(resumePosition)
-        exoPlayer.playWhenReady = true
-    }
-
-    DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) {
-                exoPlayer.pause()
-            }
+            if (event == Lifecycle.Event.ON_STOP) player.pause()
         }
-        lifecycleOwner.lifecycle.addObserver(observer)
+        player.addListener(listener)
+        lifecycle.addObserver(observer)
         onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            exoPlayer.release()
+            lifecycle.removeObserver(observer)
+            player.removeListener(listener)
+            if (viewModel.uiState.value.activeBundle?.video?.url == url) {
+                viewModel.checkpoint = PlaybackCheckpoint(
+                    url, player.currentPosition.coerceAtLeast(0), player.playWhenReady, player.playbackParameters.speed,
+                )
+            }
+            player.release()
         }
     }
-
-    val videoStreams = remember(bundle.streams) {
-        bundle.streams.filter {
-            it.kind == StreamKind.MUXED_VIDEO ||
-                (it.kind == StreamKind.VIDEO_ONLY && !it.pairedAudioUrl.isNullOrBlank())
-        }
+    LaunchedEffect(player, stream, state.revision) {
+        val fresh = player.mediaItemCount == 0
+        val position = if (fresh) initial.positionMs else player.currentPosition.coerceAtLeast(0)
+        val play = if (fresh) initial.play else player.playWhenReady
+        val factory = ProgressiveMediaSource.Factory(
+            DefaultHttpDataSource.Factory().setUserAgent(OkHttpDownloader.DESKTOP_USER_AGENT)
+                .setAllowCrossProtocolRedirects(true),
+        )
+        val video = factory.createMediaSource(MediaItem.fromUri(stream.streamUrl))
+        val audio = stream.pairedAudioUrl
+        val source = if (stream.kind == StreamKind.VIDEO_ONLY && !audio.isNullOrBlank()) {
+            MergingMediaSource(video, factory.createMediaSource(MediaItem.fromUri(audio)))
+        } else video
+        failed = false
+        player.setMediaSource(source, position)
+        player.prepare()
+        player.playWhenReady = play && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     }
 
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 4.dp,
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+    val surface: @Composable () -> Unit = {
+        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
             AndroidView(
                 factory = { ctx ->
                     PlayerView(ctx).apply {
-                        player = exoPlayer
-                        useController = true
-                        layoutParams = FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
                         )
+                        setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                        setShowNextButton(false)
+                        setShowPreviousButton(false)
+                        setFullscreenButtonClickListener { fullscreen = it }
                     }
                 },
-                update = { view ->
-                    if (view.player !== exoPlayer) {
-                        view.player = exoPlayer
-                    }
+                update = {
+                    it.player = player
+                    it.keepScreenOn = playing
+                    it.setFullscreenButtonState(fullscreen)
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
-                    .background(Color.Black),
+                onRelease = { it.player = null },
+                modifier = Modifier.fillMaxSize(),
             )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = bundle.video.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = bundle.video.uploaderName,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                Button(
-                    onClick = onDownloadClick,
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            if (state.isLoadingStreams) {
+                CircularProgressIndicator()
+            } else if (failed || state.playbackError != null) {
+                Column(
+                    Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.85f)),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Download,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.size(4.dp))
-                    Text("Download")
-                }
-
-                IconButton(onClick = onClose, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Close player")
-                }
-            }
-
-            if (videoStreams.isNotEmpty()) {
-                LazyRow(
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(
-                        items = videoStreams,
-                        key = { it.id },
-                    ) { option ->
-                        FilterChip(
-                            selected = option.id == selectedStream.id,
-                            onClick = { onSelectStream(option) },
-                            label = {
-                                Text(option.resolution ?: option.label)
-                            },
-                        )
+                    Text(state.playbackError ?: "Playback stopped. Reload or try another quality.", color = Color.White,
+                        modifier = Modifier.padding(horizontal = 16.dp))
+                    Row {
+                        TextButton(onClick = { viewModel.openVideoPlayer(bundle.video) }) { Text("Reload") }
+                        if (fullscreen) TextButton(onClick = { fullscreen = false }) { Text("Exit full screen") }
                     }
                 }
             }
+        }
+    }
+    Box(modifier.background(Color.Black)) {
+        if (!fullscreen) surface()
+    }
+    if (fullscreen) {
+        Dialog(
+            onDismissRequest = { fullscreen = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            val view = LocalView.current
+            DisposableEffect(view) {
+                val window = (view.parent as? DialogWindowProvider)?.window
+                window?.let {
+                    WindowCompat.getInsetsController(it, view).apply {
+                        systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                        hide(WindowInsetsCompat.Type.systemBars())
+                    }
+                }
+                onDispose { /* The dialog owns its window and insets. */ }
+            }
+            surface()
         }
     }
 }

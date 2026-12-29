@@ -37,7 +37,7 @@ Native Kotlin/Jetpack Compose music and video player for Android. Current source
 - Playlist artwork, grid/list views, persisted sort controls, multi-select and video resolution sorting.
 - Live local-sync playlists: long-press a Browse folder, automatically import its audio files, and preserve manual removals, additions and custom ordering.
 - Local video controls and playback settings.
-- YouTube browse and multi-format downloads; public link import, Spotify/YouTube remote playlist jobs, live transfer progress, retry and cancellation.
+- YouTube search, full-screen playback, [optional account setup](docs/youtube-account.md) and multi-format downloads. Also includes public link import, Spotify/YouTube remote playlist jobs, live transfer progress, retry and cancellation.
 - Explicit remote sync, safe archive/purge and recovery; provider support is best-effort.
 
 ## Build from source

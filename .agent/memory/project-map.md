@@ -12,6 +12,7 @@
 - History: P/ui/history/ -> P/data/local/dao/PlaybackHistoryDao.kt.
 - Permissions/artwork: P/ui/components/{PermissionGate,MediaArtwork}.kt; theme P/ui/theme/.
 - YouTube search/play: P/ui/youtube/ -> P/data/youtube/{YouTubeRepository,OkHttpDownloader,YouTubeModels}.kt.
+- YouTube account and watch: P/ui/youtube/{YouTubeAccount,YouTubeAccountMenu,WatchScreen,YouTubePlayerView}.kt and P/data/youtube/YouTubeAccountRepository.kt. See docs/youtube-account.md and T/ui/youtube, I/ui/youtube.
 - Single download: P/download/{DownloadRepository,MediaDownloadWorker,DownloadRetrySelector,NativeMediaMuxer}.kt; T/download.
 - Link import: P/ui/linkimport/ -> P/data/source/{SourceUrlClassifier,PlaylistSourceParser,NewPipePlaylistParser,SpotifyEmbedPlaylistParser,SpotifyTrackMetadataRepository}.kt; T/data/source.
 - Remote playlists: P/ui/dynamicplaylists/ -> P/download/{BatchJobRepository,PlaylistBatchWorker,DynamicPlaylistSyncRepository,DynamicPlaylistArchiveRepository,DynamicPlaylistIntegrityRepository}.kt -> P/data/local/dao/{BatchJobDao,DynamicPlaylistDao}.kt; I/download.

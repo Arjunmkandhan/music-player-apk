@@ -90,3 +90,5 @@ Earlier chronological entries are unchanged in Git at ea0da78dd9c2c1ebe9869b21f0
 
 ## 2026-12-11 IST | ChatGPT GPT-6.2 | APK release distribution
 - Baseline main `7024ce0` CI run 48789181993 passed. Repository had no GitHub Releases. Add top-of-README download/version links, current beta notes, historical release distinction and a main-only publication job after full CI. Sign exact CI APK, verify checksum/version, preserve previous assets. Persistent signing secrets recommended; first beta permits one-time key with reinstall warning. New workflow verification pending.
+
+- 2026-12-29 IST | Codex GPT-6 | YT-01 | feature/youtube-account-player, parent dcf575e, commit pending | ui/youtube, data/youtube, Gradle catalog/app, tests, docs and index. Added Play services authorization for read-only channel access and AndroidX Browser for independent account access. Existing versions, download workers and shared models unchanged. Inventory, context map, 7 index tests and staged whitespace checks passed. Android CI pending. Native OAuth registration, provider and device checks remain open.
