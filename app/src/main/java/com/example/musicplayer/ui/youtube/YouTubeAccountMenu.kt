@@ -16,7 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
-import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -28,6 +28,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -35,8 +37,8 @@ internal fun YouTubeAccountMenu(account: YouTubeAccount) {
     val context = LocalContext.current
     val state by account.state.collectAsStateWithLifecycle()
     var open by rememberSaveable { mutableStateOf(false) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
-        account.complete(context, it.data.takeIf { _ -> it.resultCode == Activity.RESULT_OK })
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        account.complete(context, if (result.resultCode == Activity.RESULT_OK) result.data else null)
     }
     LaunchedEffect(state.consent) {
         val pending = state.consent ?: return@LaunchedEffect
@@ -66,7 +68,10 @@ internal fun YouTubeAccountMenu(account: YouTubeAccount) {
             Toast.makeText(context, "Install a browser or YouTube to open this link.", Toast.LENGTH_LONG).show()
         }
     }
-    ModalBottomSheet(onDismissRequest = { open = false }) {
+    ModalBottomSheet(onDismissRequest = {
+        if (state.busy) account.signOut()
+        open = false
+    }) {
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(start = 22.dp, end = 22.dp, bottom = 28.dp),
@@ -110,7 +115,7 @@ internal fun YouTubeAccountMenu(account: YouTubeAccount) {
             }
             HorizontalDivider()
             TextButton(onClick = { visit("https://www.youtube.com/account") }) {
-                Icon(Icons.Rounded.OpenInNew, null, Modifier.size(18.dp))
+                Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Open account on YouTube")
             }
@@ -127,6 +132,15 @@ internal fun YouTubeAccountMenu(account: YouTubeAccount) {
 private fun ChannelAvatar(url: String?, size: Int) {
     Box(Modifier.size(size.dp).clip(CircleShape)) {
         Icon(Icons.Rounded.AccountCircle, "YouTube account", Modifier.fillMaxSize())
-        if (url != null) AsyncImage(url, null, Modifier.fillMaxSize())
+        if (url != null) {
+            val context = LocalContext.current
+            val request = remember(context, url) {
+                ImageRequest.Builder(context).data(url)
+                    .diskCachePolicy(CachePolicy.DISABLED)
+                    .memoryCachePolicy(CachePolicy.DISABLED)
+                    .build()
+            }
+            AsyncImage(request, null, Modifier.fillMaxSize())
+        }
     }
 }

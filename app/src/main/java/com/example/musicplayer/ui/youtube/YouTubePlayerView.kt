@@ -35,6 +35,7 @@ import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.PlayerView
 import com.example.musicplayer.data.youtube.OkHttpDownloader
+import com.example.musicplayer.ui.video.videoActivity
 import com.example.musicplayer.data.youtube.StreamKind
 import com.example.musicplayer.data.youtube.YouTubeStreamBundle
 import com.example.musicplayer.data.youtube.YouTubeStreamOption
@@ -52,7 +53,7 @@ internal fun YouTubePlayerView(
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val initial = remember(url) { viewModel.checkpoint?.forVideo(url) ?: PlaybackCheckpoint(url) }
-    val player = remember(context, url) {
+    val player = remember(context, lifecycle, url) {
         ExoPlayer.Builder(context)
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(10_000)
@@ -65,11 +66,16 @@ internal fun YouTubePlayerView(
     var playing by remember(player) { mutableStateOf(false) }
     DisposableEffect(player, lifecycle) {
         val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                playing = isPlaying
+                if (isPlaying) viewModel.onVideoPlaying()
+            }
             override fun onPlayerError(error: PlaybackException) { failed = true }
         }
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) player.pause()
+            if (event == Lifecycle.Event.ON_STOP && context.videoActivity()?.isChangingConfigurations != true) {
+                player.pause()
+            }
         }
         player.addListener(listener)
         lifecycle.addObserver(observer)
@@ -122,6 +128,7 @@ internal fun YouTubePlayerView(
                     it.keepScreenOn = playing
                     it.setFullscreenButtonState(fullscreen)
                 },
+                onReset = null,
                 onRelease = { it.player = null },
                 modifier = Modifier.fillMaxSize(),
             )

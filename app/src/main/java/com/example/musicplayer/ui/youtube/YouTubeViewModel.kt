@@ -144,7 +144,6 @@ class YouTubeViewModel(
             val options = playbackOptions(bundle?.streams.orEmpty())
             val selected = options.firstOrNull { retry && it.id == previous.selectedPlayStream?.id }
                 ?: defaultPlayback(options)
-            if (selected != null) playerController.pause()
             _uiState.update {
                 it.copy(
                     isLoadingStreams = false,
@@ -160,6 +159,9 @@ class YouTubeViewModel(
             }
         }
     }
+
+    // A late manifest must never pause the local queue after the user leaves this screen.
+    internal fun onVideoPlaying() = playerController.pause()
 
     fun selectPlaybackStream(option: YouTubeStreamOption) {
         _uiState.update { it.copy(selectedPlayStream = option, playbackError = null) }
