@@ -1,6 +1,7 @@
 # Ownership and coordination
 | Task | Owner | Paths | Status |
 |---|---|---|---|
+| YT-02 local discovery | ChatGPT GPT-6.2 | YouTubeScreen, YouTubeViewModel, YouTubePlayerView, local discovery store and tests, account docs, task records and inventory | ACTIVE; scoped local-only changes; no release bump until validated |
 | REL-310 | Codex GPT-6 | app/build.gradle.kts, README, release docs, workflow records and index | Lock released. Device checks pending. |
 | YT-01 integration | Codex GPT-6 | SHARED.md, TASKS.md, LOGS.md, handoff and inventory | Lock released. PR #26 tracks integration checks. |
 | YT-01 | Codex GPT-6 | YouTube UI/data, account dependency, focused tests, docs and index | Implementation lock released, verification pending |
