@@ -2,33 +2,34 @@
 
 ## Download APK
 
-**New beta: 3.0.2-beta (build 6)** — live local folder playlists, persistent exclusions and normal playlist editing. The signed APK is available after the main-branch CI and publishing job succeed.
+**Drop 3.1.0-beta (build 7)** adds YouTube topic browsing, full-screen playback controls and an optional read-only channel profile. [Native sign-in](docs/youtube-account.md) requires Google Play services and OAuth setup. You can browse and watch while signed out.
 
-[![Download Drop 3.0.2-beta APK](https://img.shields.io/badge/Download_APK-3.0.2--beta-2E7D32?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.0.2-beta/drop-3.0.2-beta.apk)
+[![Download Drop 3.1.0-beta APK](https://img.shields.io/badge/Download_APK-3.1.0--beta-2E7D32?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.1.0-beta/drop-3.1.0-beta.apk)
 
-**[Download Drop 3.0.2-beta APK](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.0.2-beta/drop-3.0.2-beta.apk)** · [All releases and older APKs](https://github.com/Arjunmkandhan/music-player-apk/releases) · [Release notes](docs/releases/3.0.2-beta.md)
+**[Download Drop 3.1.0-beta APK](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.1.0-beta/drop-3.1.0-beta.apk)** · [All releases and older APKs](https://github.com/Arjunmkandhan/music-player-apk/releases) · [Release notes](docs/releases/3.1.0-beta.md)
 
 | Version | Android requirement | Channel | Download |
 | --- | --- | --- | --- |
+| 3.1.0-beta (build 7) | Android 8.0+ (API 26) | Beta | [APK](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.1.0-beta/drop-3.1.0-beta.apk) · [SHA-256](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.1.0-beta/drop-3.1.0-beta.apk.sha256) |
 | 3.0.2-beta (build 6) | Android 8.0+ (API 26) | Beta | [APK](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.0.2-beta/drop-3.0.2-beta.apk) · [SHA-256](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.0.2-beta/drop-3.0.2-beta.apk.sha256) |
 | 3.0.1-beta (build 5) | Android 8.0+ (API 26) | Beta | [APK](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.0.1-beta/drop.apk) · [SHA-256](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.0.1-beta/drop.apk.sha256) |
 | 3.0.0-beta (build 4) | Android 8.0+ (API 26) | Beta | [APK](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.0.0-beta/drop.apk) · [SHA-256](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.0.0-beta/drop.apk.sha256) |
 | 2.0.0 | Historical candidate | Source/notes only | [Notes](V2_RELEASE_NOTES.md) |
 
-APK downloads become available when CI publishes the corresponding GitHub Release. If the new link is not available yet, use the previous published beta above or check [Android CI](https://github.com/Arjunmkandhan/music-player-apk/actions/workflows/android-ci.yml).
+To verify the download on Linux, save both files from the same row in one folder. In that folder run `sha256sum -c drop-3.1.0-beta.apk.sha256` for build 7. The expected result is `drop-3.1.0-beta.apk: OK`.
 
 ### Install on Android
 
-1. Download **drop-3.0.2-beta.apk** (or the APK for your selected version) from the release page (not Source code.zip or the CI reports).
+1. Download **drop-3.1.0-beta.apk** from the release assets. If you are updating, keep your existing copy of Drop installed.
 2. Open the APK. If prompted, allow your browser or file manager to install unknown apps.
 3. Install Drop, open it and grant only the storage/media permissions you need.
 4. You can turn off the unknown-app installation permission afterward.
 
-Verify the checksum against the matching `.apk.sha256` file if desired. If Android rejects an upgrade because the signing certificate differs (including older local/debug builds), back up your app data and playlists before uninstalling; uninstalling may erase local app data. Older APKs may not be able to read a newer database.
+If Android rejects an upgrade because the signing certificate differs (including older local/debug builds), back up your app data and playlists before uninstalling. Uninstalling may erase local app data. Older APKs may not be able to read a newer database.
 
 ## About
 
-Native Kotlin/Jetpack Compose music and video player for Android. Current source version: **3.0.2-beta**, version code **6**, Room schema **6**, compile/target API 36. Beta quality; not certified stable.
+Native Kotlin/Jetpack Compose music and video player for Android. Current source version: **3.1.0-beta**, version code **7**, Room schema **6**, compile/target API 36. Beta quality; not certified stable.
 
 ## Features
 

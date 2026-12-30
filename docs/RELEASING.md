@@ -2,6 +2,18 @@
 
 Public users download `drop-<versionName>.apk` (older releases use `drop.apk`) from [GitHub Releases](https://github.com/Arjunmkandhan/music-player-apk/releases); releases are separate from short-lived CI artifacts. Each release is immutable in the workflow: it retains its APK, checksum and tag.
 
+## Choose the version
+
+Compare the changes with the last published APK. Use the highest applicable increment and reset the fields to its right to zero.
+
+| Change | Example from 3.0.2-beta |
+| --- | --- |
+| Patch for compatible fixes or small refinements | `3.0.3-beta` |
+| Minor for new features compatible with existing installations | `3.1.0-beta` |
+| Major for incompatible changes to supported behavior or data | `4.0.0-beta` |
+
+Keep the beta suffix while device acceptance is pending. Increment Android's integer `versionCode` for every APK update, including promotion to stable. A documentation-only edit needs no new APK. The published tag and asset names must match the Gradle version exactly.
+
 ## Prepare a release
 
 1. Set a new unique `versionName` and increment `versionCode` in `app/build.gradle.kts`. Use a name such as `3.0.1-beta` or `3.1.0`.

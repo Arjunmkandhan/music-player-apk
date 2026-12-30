@@ -354,6 +354,7 @@
     "docs/releases/3.0.0-beta.md",
     "docs/releases/3.0.1-beta.md",
     "docs/releases/3.0.2-beta.md",
+    "docs/releases/3.1.0-beta.md",
     "docs/youtube-account.md",
     "gradle.properties",
     "gradle/gradle-daemon-jvm.properties",
@@ -372,7 +373,7 @@
   "source_blobs": {
     ".github/workflows/android-ci.yml": "ea8c671e891a13ecc3841a159553188a67fab478",
     "app/.gitignore": "42afabfd2abebf31384ca7797186a27a4b7dbee8",
-    "app/build.gradle.kts": "8a5f7e649387aac85f8a1ac401ee5ba3249bb4e0",
+    "app/build.gradle.kts": "4a14bc0cd0e74f30baed9dac6d94259b6fc9e405",
     "app/schemas/com.example.musicplayer.data.local.AppDatabase/1.json": "58515703be38b523edce703a8498ac307e9c5821",
     "app/schemas/com.example.musicplayer.data.local.AppDatabase/2.json": "a5f076f9ceaae6f936c9ed4e2da6b03b41283e09",
     "app/schemas/com.example.musicplayer.data.local.AppDatabase/3.json": "61044b6f0b73fc75fb25258d83e2e850a17ce705",

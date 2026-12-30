@@ -12,8 +12,8 @@ android {
         applicationId = "com.example.musicplayer"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "3.0.2-beta"
+        versionCode = 7
+        versionName = "3.1.0-beta"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

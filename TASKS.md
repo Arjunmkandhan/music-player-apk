@@ -1,7 +1,8 @@
 # Current tasks
 | ID | Scope | Status |
 |---|---|---|
-| YT-01 | YouTube sign-in, browsing and player | IMPLEMENTED, e1bc2f9 passed Android CI 52551097802. See PR #26 for integration checks. Device verification pending. |
+| REL-310 | Drop 3.1.0-beta, build 7 | Release prepared. Verify the signed APK and checksum on the [release page](https://github.com/Arjunmkandhan/music-player-apk/releases/tag/v3.1.0-beta). Device checks pending. |
+| YT-01 | YouTube sign-in, browsing and player | Merged in #26. Android CI 52713462005 passed on 06934cc. Device verification pending. |
 | CONTEXT-01 | Memory-first docs, task map and cleanup | IMPLEMENTED; context-map gate passed at 74fd4b2; new head CI pending |
 | CONTEXT-02 | 114 Kotlin ownership headers and bounded symbol mapper | IMPLEMENTED; context map and full hosted gate passed at 74fd4b2; new head CI pending |
 | QUALITY-01 | Mini-player accessibility, CI guardrails | IMPLEMENTED / VERIFICATION PENDING |
@@ -164,4 +165,4 @@ Source `fix/-ui-design` at `171821e`; target baseline `main` at `c9f0708`. Integ
 The old branch's documentation history remains in its original ref. Existing remote progress, playback recovery, storage operations, Custom order editor and all video settings stay on the newer main architecture. CI serializes Room KSP work to avoid a v4 schema-export race. Device acceptance remains open.
 
 ## APK distribution
-- README download links, versioned release notes and GitHub Release publishing job implemented; publication and asset verification pending CI. Current beta build 4, Room v4. Persistent signing secrets required for later releases; physical device checks remain pending.
+- See [current downloads](README.md#download-apk) and the [release procedure](docs/RELEASING.md). Android CI signs eligible main builds with the persistent certificate. Physical device checks remain pending.
