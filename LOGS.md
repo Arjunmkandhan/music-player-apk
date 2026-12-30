@@ -101,3 +101,7 @@ Earlier chronological entries are unchanged in Git at ea0da78dd9c2c1ebe9869b21f0
 - Added local SQLite history and chosen home topic; documented account library/paged uploads, playlist writes, subscriptions, ratings, remembered-channel verification and token renewal. Focused tests and exact source-blob inventory updated. OAuth setup guide and README development status updated; release 3.1.0-beta assets preserved.
 - Validation: inspected source, official API documentation, existing release and workflow. Shell clone DNS failed; no local Gradle/Android SDK. Android CI 52741708080 started for 046c3ae; exact final-head CI and physical-device OAuth not yet verified.
 - Next: inspect full CI at final head, run connected tests, resolve YouTube API developer-policy conflict with legacy extraction/download path and verify OAuth before version bump/public release (proposed 3.2.0-beta build 8).
+
+## 2026-12-30 IST | ChatGPT GPT-6.2 | REL-320
+- Branch main; user explicitly requested beta release. Version 3.2.0-beta, code 8; README and account/release docs, index and task records updated; no app logic or signing workflow changes.
+- Evidence: feature CI run 52743990111 on 979b15c completed successfully; its publishing step skipped existing version 3.1.0-beta. New release commit requires its own CI, signature and asset checks. Real device OAuth/upgrade and policy review are unresolved; no public OAuth approval claimed.

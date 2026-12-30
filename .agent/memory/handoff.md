@@ -1,17 +1,13 @@
 # Handoff
 
 ## Goal
-Expand supported YouTube account features and local discovery; leave unsupported native history/recommendations untouched.
+Publish user-authorized compatible beta 3.2.0-beta (build 8).
 
 ## Completed
-- Published v3.1.0-beta APK and checksum confirmed present.
-- Local history/home topic source at 046c3ae. Official account library/write/session source, tests, docs and index added in this commit.
+- Feature source at 979b15c; full hosted CI 52743990111 passed.
+- Version bump, release notes, README, OAuth guide and inventory prepared in this release commit. Previous signed releases preserved.
 
-## Decisions and constraints
-- No Room migration or new dependency. Account tokens in memory; remembered channel ID excluded by existing backup allowlist. Account library opens media on official YouTube, not extraction.
-- Consent is incremental; no automatic write replay. Native history and recommendations remain unsupported. Existing downloader unchanged.
-- Do not bump version or label APK as released until full CI, device OAuth and API policy review.
-
-## Open risks and next step
-- Shell clone failed DNS; Gradle/SDK not available here. Inspect Android CI for exact final head, then run connected tests and manual OAuth/write/restore acceptance.
-- Register signed APK SHA-1 and test accounts in Google Cloud. Resolve provider-policy conflicts before wider OAuth availability/publication. Proposed next compatible beta: 3.2.0-beta (build 8).
+## Verification and risks
+- Check exact release-head CI and GitHub release v3.2.0-beta assets (APK and SHA-256), certificate and version. Do not claim publication before verifying assets.
+- Hosted CI compiles device tests only. Physical-device consent, writes, restore, history and upgrade remain pending.
+- OAuth remains in Testing; review existing downloader/extraction compatibility with YouTube policies before wider OAuth availability. No Google approval claimed.
