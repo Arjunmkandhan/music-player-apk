@@ -33,9 +33,10 @@ import coil3.request.ImageRequest
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun YouTubeAccountMenu(account: YouTubeAccount) {
+internal fun YouTubeAccountMenu(account: YouTubeAccount, videoId: String? = null) {
     val context = LocalContext.current
     val state by account.state.collectAsStateWithLifecycle()
+    val library by account.library.collectAsStateWithLifecycle()
     var open by rememberSaveable { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         account.complete(context, if (result.resultCode == Activity.RESULT_OK) result.data else null)
@@ -49,7 +50,9 @@ internal fun YouTubeAccountMenu(account: YouTubeAccount) {
             account.fail()
         }
     }
-    if (state.connected) {
+    if (state.connected && videoId != null) {
+        TextButton(onClick = { open = true }) { Text("YouTube account actions") }
+    } else if (state.connected) {
         IconButton(onClick = { open = true }) {
             ChannelAvatar(state.profile?.picture, 34)
         }
@@ -69,8 +72,7 @@ internal fun YouTubeAccountMenu(account: YouTubeAccount) {
         }
     }
     ModalBottomSheet(onDismissRequest = {
-        if (state.busy) account.signOut()
-        open = false
+        if (!state.busy && !library.busy) open = false
     }) {
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
@@ -95,13 +97,20 @@ internal fun YouTubeAccountMenu(account: YouTubeAccount) {
                     )
                     if (counts.isNotEmpty()) Text(counts.joinToString("  •  "))
                 }
-                OutlinedButton(onClick = account::signOut) { Text("Sign out of Drop") }
+                Text("Drop remembers this channel on this device and tries to restore access. Sign out clears the saved channel.",
+                    style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
+                if (state.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                if (profile?.channelId != null) {
+                    key(profile.channelId) { YouTubeLibraryPanel(account, state, videoId, ::visit) }
+                }
+                OutlinedButton(onClick = account::signOut, enabled = !state.busy && !library.busy) { Text("Sign out of Drop") }
                 TextButton(onClick = { visit("https://myaccount.google.com/connections") }) {
                     Text("Manage Google access")
                 }
             } else {
                 Text(
-                    "Connect to see your channel here. Drop requests read-only access. Search, playback and downloads stay public.",
+                    "Connect to see your YouTube channel and library. Drop requests read-only access first. Account edits need separate consent.",
                     style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
                 )
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }

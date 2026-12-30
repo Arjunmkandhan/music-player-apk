@@ -1,15 +1,17 @@
 # Handoff
 
 ## Goal
-Publish Drop 3.1.0-beta (build 7) with the YouTube improvements from PR #26.
+Expand supported YouTube account features and local discovery; leave unsupported native history/recommendations untouched.
 
 ## Completed
-- Android CI 52713462005 passed on 06934cc. The release change updates version metadata, documentation and repository records.
-- The local-sync tip e3a8057 matches the tree of cad5a2b. Both histories are in main.
+- Published v3.1.0-beta APK and checksum confirmed present.
+- Local history/home topic source at 046c3ae. Official account library/write/session source, tests, docs and index added in this commit.
 
 ## Decisions and constraints
-- This is a compatible feature release. Keep Room schema 6, the existing signing certificate and prior release assets.
-- Check the tag and assets on GitHub Releases. Follow docs/RELEASING.md and validate the inventory via .agent/index/MASTER_INDEX.md.
+- No Room migration or new dependency. Account tokens in memory; remembered channel ID excluded by existing backup allowlist. Account library opens media on official YouTube, not extraction.
+- Consent is incremental; no automatic write replay. Native history and recommendations remain unsupported. Existing downloader unchanged.
+- Do not bump version or label APK as released until full CI, device OAuth and API policy review.
 
 ## Open risks and next step
-- Test an upgrade from 3.0.2-beta on a device. Check playlist exclusions, the OAuth registration for the signed APK and playback using docs/youtube-account.md.
+- Shell clone failed DNS; Gradle/SDK not available here. Inspect Android CI for exact final head, then run connected tests and manual OAuth/write/restore acceptance.
+- Register signed APK SHA-1 and test accounts in Google Cloud. Resolve provider-policy conflicts before wider OAuth availability/publication. Proposed next compatible beta: 3.2.0-beta (build 8).

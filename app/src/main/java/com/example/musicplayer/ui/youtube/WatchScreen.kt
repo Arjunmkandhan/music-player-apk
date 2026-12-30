@@ -80,6 +80,7 @@ internal fun WatchScreen(state: YouTubeUiState, viewModel: YouTubeViewModel) {
                             Text("Download")
                         }
                     }
+                    YouTubeAccountMenu(viewModel.account, video.videoId)
                 }
                 if (state.playbackError != null && stream == null) {
                     item {

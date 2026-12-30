@@ -16,6 +16,7 @@ internal data class ChannelProfile(
     val picture: String?,
     val subscribers: Long?,
     val videos: Long?,
+    val channelId: String? = null,
 )
 
 internal const val CHANNEL_SCOPE = "https://www.googleapis.com/auth/youtube.readonly"
@@ -28,7 +29,7 @@ internal object YouTubeAccountRepository {
     suspend fun channel(token: String): ChannelProfile? = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url("https://youtube.googleapis.com/youtube/v3/channels?mine=true&part=snippet,statistics" +
-                "&fields=items(snippet(title,customUrl,thumbnails(medium(url))),statistics(subscriberCount,hiddenSubscriberCount,videoCount))")
+                "&fields=items(id,snippet(title,customUrl,thumbnails(medium(url))),statistics(subscriberCount,hiddenSubscriberCount,videoCount))")
             .header("Authorization", "Bearer $token")
             .build()
         client.newCall(request).execute().use { response ->
@@ -53,5 +54,6 @@ internal fun parseChannel(body: String): ChannelProfile? {
         subscribers = stats?.get("subscriberCount")?.asString?.toLongOrNull()
             ?.takeUnless { stats?.get("hiddenSubscriberCount")?.asBoolean == true },
         videos = stats?.get("videoCount")?.asString?.toLongOrNull(),
+        channelId = channel.get("id")?.takeIf { it.isJsonPrimitive }?.asString,
     )
 }

@@ -47,7 +47,10 @@ fun YouTubeScreen(
     val grid = rememberLazyGridState()
     val focus = LocalFocusManager.current
     val context = LocalContext.current
-    LaunchedEffect(viewModel) { viewModel.loadLocalDiscovery(context) }
+    LaunchedEffect(viewModel) {
+        viewModel.loadLocalDiscovery(context)
+        viewModel.account.restore(context)
+    }
     LaunchedEffect(state.statusMessage) {
         val msg = state.statusMessage ?: return@LaunchedEffect
         snackbar.showSnackbar(msg)

@@ -2,6 +2,8 @@
 
 ## Download APK
 
+**Development on main:** device-local watch history, home topic preferences, official account library and confirmed account edits are source changes pending build/device and policy verification. The published APK link below remains the verified existing release. See the [OAuth setup and account guide](docs/youtube-account.md).
+
 **Drop 3.1.0-beta (build 7)** adds YouTube topic browsing, full-screen playback controls and an optional read-only channel profile. [Native sign-in](docs/youtube-account.md) requires Google Play services and OAuth setup. You can browse and watch while signed out.
 
 [![Download Drop 3.1.0-beta APK](https://img.shields.io/badge/Download_APK-3.1.0--beta-2E7D32?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.1.0-beta/drop-3.1.0-beta.apk)
