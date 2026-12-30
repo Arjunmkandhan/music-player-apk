@@ -25,6 +25,7 @@
     "settings.gradle.kts",
     ".github/workflows/android-ci.yml",
     "docs/RELEASING.md",
+    "docs/releases/",
     "docs/ENGINEERING_QUALITY.md"
   ],
   "test_candidates": [
@@ -32,6 +33,7 @@
   ],
   "symbols": [],
   "contracts": [
+    "Each APK update needs a unique versionName, higher versionCode, matching release notes and versioned README links. See docs/RELEASING.md.",
     "No toolchain or signing changes without approval; CI compiles instrumentation but device execution is separate."
   ]
 }
