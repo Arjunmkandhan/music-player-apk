@@ -1,9 +1,15 @@
 # Handoff
 
-- Main includes Drop 3.0.2-beta with local-sync folder playlists. Use actual source and CI for release state; device/provider acceptance remains unverified.
-- Start at ../index/MASTER_INDEX.md and validate inventory after changes.
-- Prior branch-specific handoffs remain in Git history; do not treat old branch names as current instructions.
+## Goal
+Integrate YouTube channel access, discovery and Media3 playback with live folder-backed playlists in PR #26.
 
-## YT-01
-- The feature branch adds channel consent, discovery and a Media3 watch screen. Downloads still consume public manifests.
-- Register the Android client for the installed certificate and run the device checklist in docs/youtube-account.md. Check Android CI for this branch before integration.
+## Completed
+- Android CI 52551097802 passed on e1bc2f9. Confirm integration and main checks on GitHub.
+- The local-sync tip e3a8057 matches the complete tree of cad5a2b on main. Its merge preserves history without replaying the Room migration.
+
+## Decisions and constraints
+- Downloads still consume public manifests. Keep the existing 3.0.2-beta release intact.
+- Start at ../index/MASTER_INDEX.md and validate inventory after changes.
+
+## Open risks and next step
+- Device and provider acceptance remain open. Verify the Android OAuth client for the installed certificate, then run the checklist in docs/youtube-account.md and test folder changes and manual exclusions on device.

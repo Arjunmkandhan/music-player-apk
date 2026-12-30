@@ -1,7 +1,7 @@
 # Current tasks
 | ID | Scope | Status |
 |---|---|---|
-| YT-01 | YouTube sign-in, browsing and player | IMPLEMENTED, 8f225ee CI passed, follow-up CI and device verification pending |
+| YT-01 | YouTube sign-in, browsing and player | IMPLEMENTED, e1bc2f9 passed Android CI 52551097802. See PR #26 for integration checks. Device verification pending. |
 | CONTEXT-01 | Memory-first docs, task map and cleanup | IMPLEMENTED; context-map gate passed at 74fd4b2; new head CI pending |
 | CONTEXT-02 | 114 Kotlin ownership headers and bounded symbol mapper | IMPLEMENTED; context map and full hosted gate passed at 74fd4b2; new head CI pending |
 | QUALITY-01 | Mini-player accessibility, CI guardrails | IMPLEMENTED / VERIFICATION PENDING |
