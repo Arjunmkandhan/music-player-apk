@@ -1,6 +1,8 @@
 # Ownership and coordination
 | Task | Owner | Paths | Status |
 |---|---|---|---|
+| YT-01 integration | Codex GPT-6 | SHARED.md, TASKS.md, LOGS.md, handoff and inventory | Lock released. PR #26 tracks integration checks. |
+| YT-01 | Codex GPT-6 | YouTube UI/data, account dependency, focused tests, docs and index | Implementation lock released, verification pending |
 | CONTEXT-02 | ChatGPT GPT-6.2 | 114 comment-only Kotlin ownership labels and mapper | IMPLEMENTED / FULL CI PENDING; implementation lock released |
 | CONTEXT-01 | ChatGPT GPT-6.2 | agent memory/docs/mapping | IMPLEMENTED / VERIFICATION PENDING; implementation lock released |
 | QUALITY-01 | ChatGPT GPT-6.2 | MiniPlayerBar, strings, CI, quality docs | IMPLEMENTED / VERIFICATION PENDING |
