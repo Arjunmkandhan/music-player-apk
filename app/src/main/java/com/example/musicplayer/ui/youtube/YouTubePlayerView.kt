@@ -65,10 +65,17 @@ internal fun YouTubePlayerView(
     var failed by remember(player) { mutableStateOf(false) }
     var playing by remember(player) { mutableStateOf(false) }
     DisposableEffect(player, lifecycle) {
+        var recorded = false
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
-                if (isPlaying) viewModel.onVideoPlaying()
+                if (isPlaying) {
+                    viewModel.onVideoPlaying()
+                    if (!recorded) {
+                        recorded = true
+                        viewModel.recordLocalWatch(context, bundle.video)
+                    }
+                }
             }
             override fun onPlayerError(error: PlaybackException) { failed = true }
         }

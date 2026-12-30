@@ -25,6 +25,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalContext
+import com.example.musicplayer.data.youtube.discoveryTopics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,7 +46,8 @@ fun YouTubeScreen(
     val snackbar = remember { SnackbarHostState() }
     val grid = rememberLazyGridState()
     val focus = LocalFocusManager.current
-    LaunchedEffect(viewModel) { viewModel.loadInitialFeed() }
+    val context = LocalContext.current
+    LaunchedEffect(viewModel) { viewModel.loadLocalDiscovery(context) }
     LaunchedEffect(state.statusMessage) {
         val msg = state.statusMessage ?: return@LaunchedEffect
         snackbar.showSnackbar(msg)
@@ -75,7 +78,7 @@ fun YouTubeScreen(
     }
 }
 
-private val topics = listOf("Trending", "Music", "Live music", "Mixes", "Podcasts", "Gaming", "News")
+private val topics = listOf("Trending") + discoveryTopics
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -102,6 +105,7 @@ private fun Discovery(
                 fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             YouTubeAccountMenu(viewModel.account)
         }
+        LocalDiscoveryControls(viewModel, onWatch)
         OutlinedTextField(
             value = state.searchQuery,
             onValueChange = viewModel::onSearchQueryChange,

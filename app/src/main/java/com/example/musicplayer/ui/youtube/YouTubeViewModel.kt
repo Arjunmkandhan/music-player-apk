@@ -2,11 +2,17 @@ package com.example.musicplayer.ui.youtube
 
 // Context: Owns YouTube browse, playback selection and download state.
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.musicplayer.data.local.MediaLibraryRepository
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import com.example.musicplayer.data.youtube.LocalDiscoverySnapshot
+import com.example.musicplayer.data.youtube.LocalDiscoveryStore
 import kotlinx.coroutines.ensureActive
 import com.example.musicplayer.data.youtube.YouTubeRepository
 import com.example.musicplayer.data.youtube.YouTubeStreamBundle
@@ -25,6 +31,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+internal data class LocalDiscoveryUiState(
+    val snapshot: LocalDiscoverySnapshot = LocalDiscoverySnapshot(),
+    val busy: Boolean = false,
+    val error: String? = null,
+)
 
 data class YouTubeUiState(
     val searchQuery: String = "",
@@ -66,6 +78,47 @@ class YouTubeViewModel(
         )
 
     internal val account = YouTubeAccount(viewModelScope)
+    private var discoveryStore: LocalDiscoveryStore? = null
+    private val discoveryMutex = Mutex()
+    private val _localDiscovery = MutableStateFlow(LocalDiscoveryUiState())
+    internal val localDiscovery = _localDiscovery.asStateFlow()
+
+    internal fun loadLocalDiscovery(context: Context) = localOperation(context, initial = true) { it.snapshot() }
+    internal fun chooseHomeTopic(context: Context, topic: String) =
+        localOperation(context, homeTopicChanged = true) { it.setHomeTopic(topic) }
+    internal fun setWatchHistoryEnabled(context: Context, enabled: Boolean) =
+        localOperation(context) { it.setHistoryEnabled(enabled) }
+    internal fun clearLocalWatchHistory(context: Context) = localOperation(context) { it.clearHistory() }
+    internal fun recordLocalWatch(context: Context, video: YouTubeVideoItem) =
+        localOperation(context) { it.record(video) }
+
+    private fun localOperation(
+        context: Context,
+        initial: Boolean = false,
+        homeTopicChanged: Boolean = false,
+        operation: suspend (LocalDiscoveryStore) -> LocalDiscoverySnapshot,
+    ) {
+        val app = context.applicationContext
+        viewModelScope.launch {
+            discoveryMutex.withLock {
+                _localDiscovery.update { it.copy(busy = true, error = null) }
+                try {
+                    val store = discoveryStore ?: LocalDiscoveryStore(
+                        File(app.noBackupFilesDir, "youtube-local-discovery.db"),
+                    ).also { discoveryStore = it }
+                    val snapshot = operation(store)
+                    _localDiscovery.value = LocalDiscoveryUiState(snapshot = snapshot)
+                    if (initial) loadInitialFeed(snapshot.homeTopic)
+                    if (homeTopicChanged) showFeed(snapshot.homeTopic)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    _localDiscovery.update { it.copy(busy = false, error = "Couldn't update local discovery settings.") }
+                    if (initial) loadInitialFeed()
+                }
+            }
+        }
+    }
     internal var checkpoint: PlaybackCheckpoint? = null
     private var feedJob: Job? = null
     private var watchJob: Job? = null
@@ -73,10 +126,10 @@ class YouTubeViewModel(
     private var feedRequested = false
 
     /** Opening the YouTube screen, not launching the local player, triggers network discovery. */
-    fun loadInitialFeed() {
+    fun loadInitialFeed(homeTopic: String = "") {
         if (feedRequested) return
         feedRequested = true
-        loadTrending()
+        showFeed(homeTopic)
     }
 
     fun onSearchQueryChange(query: String) {

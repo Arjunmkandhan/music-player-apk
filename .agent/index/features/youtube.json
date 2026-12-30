@@ -11,7 +11,10 @@
     "sign-in",
     "channel",
     "account",
-    "fullscreen"
+    "fullscreen",
+    "watch history",
+    "personalize",
+    "home topic"
   ],
   "paths": [
     "app/src/main/java/com/example/musicplayer/ui/youtube/",
@@ -27,6 +30,7 @@
   "contracts": [
     "Provider behavior is best effort; stream URLs expire.",
     "Only channel metadata uses read-only Google authorization. Public extraction, playback, downloads and import never receive account credentials.",
-    "Watch selection requires a muxed or audio-paired video. Keep the unfiltered bundle for downloads. Preserve position within a video only."
+    "Watch selection requires a muxed or audio-paired video. Keep the unfiltered bundle for downloads. Preserve position within a video only.",
+    "Explicit home topic and opt-in device-only playback-start history use a separate no-backup SQLite database; never store Google credentials or native YouTube history."
   ]
 }
