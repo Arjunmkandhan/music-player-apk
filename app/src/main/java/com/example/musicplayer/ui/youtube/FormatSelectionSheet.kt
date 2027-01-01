@@ -99,6 +99,9 @@ fun FormatSelectionSheet(
                     .height(360.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (bundle.streams.isEmpty()) {
+                    item { Text("No direct audio or video files are available for this item.") }
+                }
                 if (videoOptions.isNotEmpty()) {
                     item {
                         Text(

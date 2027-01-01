@@ -298,7 +298,7 @@ fun DynamicPlaylistDetailScreen(
             if (isSyncing) Text("Sync in progress…")
             if (currentJob != null) {
                 val items = latestItems.filter { it.jobId == currentJob.jobId }
-                JobSummary(currentJob, items)
+                JobSummary(currentJob, items, transfers)
                 JobActions(currentJob, items, viewModel, isSyncing)
             } else if (!isSyncing) Text("No download jobs yet.")
         }

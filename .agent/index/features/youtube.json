@@ -35,7 +35,7 @@
   "contracts": [
     "Provider behavior is best effort; stream URLs expire.",
     "Official account library and confirmed writes use Google authorization; public extraction, playback, downloads and import never receive account credentials or private API data.",
-    "Watch selection requires a muxed or audio-paired video. Keep the unfiltered bundle for downloads. Preserve position within a video only.",
+    "Watch selection requires a muxed or audio-paired video. Build a separate direct-file download list from the same extraction. Preserve position within a video only.",
     "Explicit home topic and opt-in device-only playback-start history use a separate no-backup SQLite database; never store Google credentials or native YouTube history.",
     "Remember only a channel ID in an app-private preference; verify channel on restore/write consent. Never replay a write after consent or token failure; sign-out clears account data."
   ]

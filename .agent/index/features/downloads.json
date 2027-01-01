@@ -20,7 +20,9 @@
     "app/src/main/java/com/example/musicplayer/data/local/entity/BatchJobEntity.kt",
     "app/src/main/java/com/example/musicplayer/data/local/entity/BatchJobItemEntity.kt",
     "BATCH_ARCHITECTURE.md",
-    "app/src/main/AndroidManifest.xml"
+    "app/src/main/AndroidManifest.xml",
+    "app/src/main/java/com/example/musicplayer/ui/dynamicplaylists/RemotePlaylistPanels.kt",
+    "app/src/main/java/com/example/musicplayer/ui/dynamicplaylists/DynamicPlaylistDetailScreen.kt"
   ],
   "test_candidates": [
     "app/src/test/java/com/example/musicplayer/download/",
@@ -28,9 +30,14 @@
   ],
   "symbols": [
     "BatchJobRepository.createJob",
-    "PlaylistBatchWorker.doWork"
+    "PlaylistBatchWorker.doWork",
+    "downloadBatchMedia",
+    "TransferMeter.sample",
+    "processQueue"
   ],
   "contracts": [
-    "Room owns durable state; WorkManager progress is transient. Preserve cancellation, validation and native muxing; single downloads separate."
+    "Room owns durable playlist state. WorkManager carries transient per-attempt byte and speed samples. Keep old five-field snapshots readable.",
+    "Separate workers share validated direct-file transfer and five process-wide media slots. Preserve cancellation, native muxing and atomic publication.",
+    "Only resume within the same attempt with matching strong ETag and exact remaining range. Never persist partial bytes for later reuse."
   ]
 }

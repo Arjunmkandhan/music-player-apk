@@ -37,16 +37,10 @@ import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
@@ -99,12 +93,16 @@ class PlaylistBatchWorker(
     private val matcher by lazy { YouTubeTrackMatcher.using(youtube) }
     private val snapshotCodec by lazy { YouTubeMatchSnapshotCodec() }
     private val extractionMutex = BatchProviderExtractionGate.mutex
+    private val outputs = TransferOutputs()
     private val notificationMutex = Mutex()
     // Serialized with aggregate updates since setProgress replaces the whole payload.
     private val transfers = mutableMapOf<Long, BatchTransferProgress>()
-    private var aggregate = AggregateProgress(0, 0, 0)
+    private val activeTitles = mutableMapOf<Long, String>()
+    private var aggregate = AggregateProgress(0, 0)
 
-    private data class AggregateProgress(val percent: Int, val finished: Int, val total: Int)
+    private data class AggregateProgress(val finished: Int, val total: Int) {
+        val percent get() = if (total == 0) 0 else (finished * 100 / total).coerceIn(0, 100)
+    }
     private val rateLimited = AtomicBoolean(false)
     @Volatile
     private var lastForegroundUpdateAtMillis: Long = 0L
@@ -128,7 +126,8 @@ class PlaylistBatchWorker(
             jobs.recoverInterruptedItems(jobId)
             jobs.recoverInterruptedMatches(jobId)
             val now = System.currentTimeMillis()
-            val waitingItems = jobs.getJobItems(jobId).filter { it.status in pendingStatuses }
+            val allItems = jobs.getJobItems(jobId)
+            val waitingItems = allItems.filter { it.status in pendingStatuses }
             val providerCoolingDown = BatchProviderExtractionGate.remainingCooldownMillis(applicationContext) > 0L
             if (waitingItems.isNotEmpty() && (providerCoolingDown || waitingItems.any { it.inRateLimitCooldown(now) })) {
                 jobs.updateJobStatus(
@@ -163,17 +162,20 @@ class PlaylistBatchWorker(
             }
             DownloadFilePublisher.cleanupAbandonedTemporaryFiles(directory)
 
-            val transferSlots = Semaphore(job.concurrencyLimit.coerceIn(1, 5))
-
-            coroutineScope {
-                pending.map { item ->
-                    async {
-                        transferSlots.withPermit {
-                            if (rateLimited.get()) return@withPermit
-                            processItem(job, item, directory)
-                        }
+            aggregate = AggregateProgress(allItems.count { it.status in processedStatuses }, allItems.size)
+            publishWorkProgress()
+            processQueue(pending, job.concurrencyLimit, rateLimited::get) { item ->
+                processItem(job, item, directory)
+                // Each pending item is dispatched once. Read only its indexed row at completion.
+                val finalStatus = jobs.getJobItem(jobId, item.entryId)?.status
+                notificationMutex.withLock {
+                    activeTitles.remove(item.itemId)
+                    transfers.remove(item.itemId)
+                    if (finalStatus in processedStatuses) {
+                        aggregate = aggregate.copy(finished = aggregate.finished + 1)
                     }
-                }.awaitAll()
+                    publishWorkProgress()
+                }
             }
 
             finishPass(jobId)
@@ -258,30 +260,34 @@ class PlaylistBatchWorker(
                 return
             }
 
+            notificationMutex.withLock { activeTitles[item.itemId] = entry.title }
             val sourceUrl = resolveVideoUrl(job, item, entry)
             if (sourceUrl == null) return
 
             val format = item.formatPreference ?: job.formatPreference
             val identity = "${job.dynamicPlaylistId}:${entry.providerTrackId ?: entry.canonicalTrackUrl ?: entry.occurrenceKey}"
-            val report: suspend (BatchTransferPhase, Long, Long) -> Unit = { phase, bytes, total ->
-                updateTransfer(item.itemId, BatchTransferProgress(attempt, phase, bytes, total))
+            val report: suspend (BatchTransferPhase, TransferStats) -> Unit = { phase, stats ->
+                updateTransfer(item.itemId, BatchTransferProgress(attempt, phase, stats.bytes, stats.total, stats.bytesPerSecond))
             }
-            val published = transferBatchStream(
-                resolve = {
-                    report(BatchTransferPhase.PREPARING, 0, 0)
-                    val streams = extractionMutex.withLock {
+            val key = TransferKey(identity, sourceUrl, format)
+            val published = outputs.getOrPublish(key, BatchAudioFile::hasAudio) {
+                transferBatchStream(
+                    resolve = {
+                        report(BatchTransferPhase.PREPARING, TransferStats(0, 0, 0))
+                        val streams = extractionMutex.withLock {
+                            ensureJobActive(job.jobId)
+                            checkProviderCooldown()
+                            youtube.getStreamOptions(sourceUrl, directFilesOnly = true).getOrElse { throw it }.streams
+                        }
+                        selectBatchStream(streams, format) ?: throw BatchFormatUnavailable()
+                    },
+                    transfer = { selected ->
                         ensureJobActive(job.jobId)
-                        checkProviderCooldown()
-                        youtube.getStreamOptions(sourceUrl, directFilesOnly = true).getOrElse { throw it }.streams
-                    }
-                    selectBatchStream(streams, format) ?: throw BatchFormatUnavailable()
-                },
-                transfer = { selected ->
-                    ensureJobActive(job.jobId)
-                    downloadAndPublish(directory, entry.title, identity, selected, "${job.jobId}-${item.itemId}", report)
-                },
-            )
-            report(BatchTransferPhase.PROCESSING, 0, 0)
+                        downloadAndPublish(directory, entry.title, identity, selected, "${job.jobId}-${item.itemId}", report)
+                    },
+                )
+            }
+            report(BatchTransferPhase.PROCESSING, TransferStats(0, 0, 0))
             ensureJobActive(job.jobId)
             BatchMediaRegistrationRepository(database, StorageScanner(applicationContext))
                 .registerPublishedOutput(job.jobId, job.dynamicPlaylistId, entry.entryId, published)
@@ -333,22 +339,12 @@ class PlaylistBatchWorker(
                 }
                 failItem(item, code, message)
             }
-        } finally {
-            if (currentCoroutineContext().isActive) {
-                updateTransfer(item.itemId, null)
-                updateAggregateProgress(job.jobId)
-            }
         }
     }
 
-    private suspend fun updateTransfer(itemId: Long, progress: BatchTransferProgress?) {
+    private suspend fun updateTransfer(itemId: Long, progress: BatchTransferProgress) {
         notificationMutex.withLock {
-            if (progress == null) {
-                if (transfers.remove(itemId) == null) return
-            } else if (transfers.put(itemId, progress) == progress) {
-                return
-            }
-            publishWorkProgress()
+            if (transfers.put(itemId, progress) != progress) publishWorkProgress()
         }
     }
 
@@ -359,6 +355,18 @@ class PlaylistBatchWorker(
             KEY_TOTAL to aggregate.total,
             KEY_BATCH_TRANSFERS to transfers.encodeTransfers(),
         ))
+        val now = SystemClock.elapsedRealtime()
+        if (aggregate.finished < aggregate.total && now - lastForegroundUpdateAtMillis < NOTIFICATION_UPDATE_INTERVAL_MS) return
+        lastForegroundUpdateAtMillis = now
+        val speed = transfers.values.sumOf { it.bytesPerSecond }
+        val detail = buildString {
+            append("${aggregate.finished}/${aggregate.total} processed")
+            if (speed > 0) append(" · ${transferSize(speed)}/s")
+            if (activeTitles.isNotEmpty()) append(" · ${activeTitles.size} active")
+            activeTitles.values.singleOrNull()?.let { append(" · $it") }
+        }
+        val jobId = inputData.getString(KEY_JOB_ID) ?: return
+        setForeground(createForegroundInfo(jobId, BatchJobStatus.RUNNING, aggregate.percent, detail))
     }
 
     private suspend fun ensureJobActive(jobId: String) {
@@ -366,42 +374,6 @@ class PlaylistBatchWorker(
         val status = database.batchJobDao().getJob(jobId)?.status
         if (status == null || status == BatchJobStatus.CANCELLED) {
             throw CancellationException("Playlist batch job was cancelled or removed.")
-        }
-    }
-
-    private suspend fun updateAggregateProgress(jobId: String) {
-        notificationMutex.withLock {
-            val items = database.batchJobDao().getJobItems(jobId)
-            if (items.isEmpty()) return
-            val finished = items.count {
-                it.status == BatchJobItemStatus.SUCCEEDED ||
-                    it.status == BatchJobItemStatus.FAILED ||
-                    it.status == BatchJobItemStatus.SKIPPED ||
-                    it.status == BatchJobItemStatus.AWAITING_SELECTION
-            }
-            val now = SystemClock.elapsedRealtime()
-            // Throttle foreground notifications to at most four updates per second. Always allow
-            // the final update so the completed count is not hidden by the throttle window.
-            if (finished < items.size && now - lastForegroundUpdateAtMillis < NOTIFICATION_UPDATE_INTERVAL_MS) {
-                return
-            }
-            lastForegroundUpdateAtMillis = now
-            val percent = (finished * 100 / items.size).coerceIn(0, 100)
-            val activeItem = items.firstOrNull { it.status == BatchJobItemStatus.DOWNLOADING }
-                ?: items.firstOrNull { it.status == BatchJobItemStatus.MATCHING }
-            val activeTitle = activeItem?.let {
-                database.dynamicPlaylistDao().getEntry(it.entryId)?.title
-            }?.takeIf(String::isNotBlank)
-            val activePosition = (finished + if (activeItem == null) 0 else 1).coerceAtMost(items.size)
-            val contentText = when {
-                activeItem == null -> "$finished/${items.size} tracks processed"
-                activeItem.status == BatchJobItemStatus.MATCHING ->
-                    "Matching $activePosition/${items.size}: ${activeTitle ?: "Track"}"
-                else -> "Downloading $activePosition/${items.size}: ${activeTitle ?: "Track"}"
-            }
-            aggregate = AggregateProgress(percent, finished, items.size)
-            publishWorkProgress()
-            setForeground(createForegroundInfo(jobId, BatchJobStatus.RUNNING, percent, contentText))
         }
     }
 
@@ -474,7 +446,7 @@ class PlaylistBatchWorker(
         identity: String,
         option: YouTubeStreamOption,
         workId: String,
-        report: suspend (BatchTransferPhase, Long, Long) -> Unit,
+        report: suspend (BatchTransferPhase, TransferStats) -> Unit,
     ): File {
         val safeTitle = DownloadFilePublisher.sanitizeFileName(title)
         DownloadFilePublisher.findPublishedBatchFile(directory, safeTitle, option.extension, identity, BatchAudioFile::hasAudio)?.let { return it }
@@ -487,12 +459,13 @@ class PlaylistBatchWorker(
                 val audioTemp = stage("audio")
                 val muxTemp = stage("mux")
                 downloadToFile(option.streamUrl, videoTemp, BatchTransferPhase.VIDEO, report)
-                report(BatchTransferPhase.AUDIO, 0, 0)
+                report(BatchTransferPhase.AUDIO, TransferStats(0, 0, 0))
                 downloadToFile(option.pairedAudioUrl, audioTemp, BatchTransferPhase.AUDIO, report)
-                report(BatchTransferPhase.PROCESSING, 0, 0)
+                report(BatchTransferPhase.PROCESSING, TransferStats(0, 0, 0))
                 if (!NativeMediaMuxer.mux(videoTemp, audioTemp, muxTemp)) {
                     throw IOException("The selected video/audio streams could not be muxed into MP4.")
                 }
+                currentCoroutineContext().ensureActive()
                 return DownloadFilePublisher.publish(
                     muxTemp, directory, safeTitle, "mp4",
                     identityKey = identity, requireSupportedExtension = true, validateMedia = BatchAudioFile::hasAudio,
@@ -505,7 +478,7 @@ class PlaylistBatchWorker(
         val temp = DownloadFilePublisher.createTemporaryFile(directory, workId)
         try {
             downloadToFile(option.streamUrl, temp, BatchTransferPhase.FILE, report)
-            report(BatchTransferPhase.PROCESSING, 0, 0)
+            report(BatchTransferPhase.PROCESSING, TransferStats(0, 0, 0))
             return DownloadFilePublisher.publish(
                 temp,
                 directory,
@@ -524,10 +497,10 @@ class PlaylistBatchWorker(
         url: String,
         target: File,
         phase: BatchTransferPhase,
-        report: suspend (BatchTransferPhase, Long, Long) -> Unit,
+        report: suspend (BatchTransferPhase, TransferStats) -> Unit,
     ) {
         val jobContext = currentCoroutineContext()
-        var lastUpdate = 0L
+        val meter = TransferMeter()
         downloadBatchMedia(
             OkHttpDownloader.sharedClient, url, target,
             checkActive = {
@@ -535,11 +508,7 @@ class PlaylistBatchWorker(
                 if (isStopped) throw CancellationException("Batch download was stopped.")
             },
             onBytes = { bytes, total ->
-                val now = SystemClock.elapsedRealtime()
-                if (bytes == 0L || bytes == total || now - lastUpdate >= NOTIFICATION_UPDATE_INTERVAL_MS) {
-                    lastUpdate = now
-                    report(phase, bytes, total)
-                }
+                meter.sample(bytes, total, SystemClock.elapsedRealtime())?.let { report(phase, it) }
             },
         )
     }
@@ -615,6 +584,7 @@ class PlaylistBatchWorker(
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle("Playlist download")
             .setContentText(contentText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(contentText))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setProgress(100, progress, progress == 0)
@@ -644,12 +614,16 @@ class PlaylistBatchWorker(
         const val KEY_FINISHED = "batch_finished_items"
         const val KEY_TOTAL = "batch_total_items"
         private const val MIN_AUTO_MATCH_SCORE = 0.72
-        private const val NOTIFICATION_UPDATE_INTERVAL_MS = 250L
+        private const val NOTIFICATION_UPDATE_INTERVAL_MS = 1_000L
         private const val BASE_RETRY_MS = 30_000L
         private const val MAX_RETRY_MS = 30 * 60 * 1_000L
         private const val RATE_LIMIT_RETRY_MS = 60_000L
         private const val MIN_RATE_LIMIT_RETRY_MS = 1_000L
         private val rateLimitStatusPattern = Regex("\\b(?:HTTP|status)\\s+429\\b", RegexOption.IGNORE_CASE)
+        private val processedStatuses = setOf(
+            BatchJobItemStatus.SUCCEEDED, BatchJobItemStatus.FAILED,
+            BatchJobItemStatus.SKIPPED, BatchJobItemStatus.AWAITING_SELECTION,
+        )
         private val pendingStatuses = setOf(
             BatchJobItemStatus.PENDING,
             BatchJobItemStatus.QUEUED,

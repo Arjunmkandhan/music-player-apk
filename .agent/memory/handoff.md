@@ -1,13 +1,15 @@
 # Handoff
 
 ## Goal
-Publish user-authorized compatible beta 3.2.0-beta (build 8).
+Improve single and playlist downloads on main for Drop 3.3.0-beta (9).
 
 ## Completed
-- Feature source at 979b15c; full hosted CI 52743990111 passed.
-- Version bump, release notes, README, OAuth guide and inventory prepared in this release commit. Previous signed releases preserved.
+- Shared direct-file validation, one in-attempt range recovery, single URL refresh, bounded queue, duplicate reuse, progress and speed displays. Added deterministic tests, release notes and guide.
+- 38 focused JVM tests passed locally using the Kotlin compiler and the production user-agent constant in isolation. Index and context checks passed. Build 8 assets are listed on GitHub.
 
-## Verification and risks
-- Check exact release-head CI and GitHub release v3.2.0-beta assets (APK and SHA-256), certificate and version. Do not claim publication before verifying assets.
-- Hosted CI compiles device tests only. Physical-device consent, writes, restore, history and upgrade remain pending.
-- OAuth remains in Testing; review existing downloader/extraction compatibility with YouTube policies before wider OAuth availability. No Google approval claimed.
+## Constraints and risks
+- Preserve separate worker inputs, Room schema 6, public-only metadata matching and the 100-occurrence cap. A speed sample covers the current stream only.
+- Physical-device playback, network/provider, signing upgrade and OAuth acceptance remain outstanding. Review provider policy before wider OAuth availability.
+
+## Next step
+Check Android CI for the release commit and the v3.3.0-beta assets. Follow the device checklist in BATCH_ARCHITECTURE.md.

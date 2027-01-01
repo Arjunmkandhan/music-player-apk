@@ -36,6 +36,8 @@ data class DownloadItemState(
     val errorMessage: String?,
     val workState: WorkInfo.State,
     val canRetry: Boolean = false,
+    val bytesPerSecond: Long = 0,
+    val attempt: Int = 0,
 )
 
 private data class RetryPayload(
@@ -300,6 +302,8 @@ class DownloadRepository(
             errorMessage = data.getString(MediaDownloadWorker.KEY_ERROR_MESSAGE),
             workState = state,
             canRetry = retryable,
+            bytesPerSecond = if (state == WorkInfo.State.RUNNING) data.getLong(MediaDownloadWorker.KEY_SPEED, 0L) else 0L,
+            attempt = runAttemptCount,
         )
     }
 

@@ -8,25 +8,28 @@ import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Environment
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
+import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.example.musicplayer.R
 import com.example.musicplayer.data.local.MediaLibraryRepository
 import com.example.musicplayer.data.youtube.OkHttpDownloader
 import java.io.File
-import java.io.FileOutputStream
+import com.example.musicplayer.data.youtube.YouTubeRepository
+import com.example.musicplayer.data.youtube.YouTubeStreamOption
+import com.example.musicplayer.data.youtube.YouTubeRateLimitException
 import java.io.IOException
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import okhttp3.Request
 
 /**
  * Downloads to temporary files and atomically publishes only completed media.
@@ -36,6 +39,8 @@ class MediaDownloadWorker(
     appContext: Context,
     params: WorkerParameters,
 ) : CoroutineWorker(appContext, params) {
+
+    private var refreshed: YouTubeStreamOption? = null
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val title = inputData.getString(KEY_TITLE).orEmpty().ifBlank { "YouTube_Media" }
@@ -51,6 +56,9 @@ class MediaDownloadWorker(
         val tempAudioFile = File(applicationContext.cacheDir, "aud_" + safeId + ".m4a")
 
         try {
+            if (BatchProviderExtractionGate.remainingCooldownMillis(applicationContext) > 0) {
+                return@withContext Result.retry()
+            }
             ensureNotificationChannel()
             setForeground(createForegroundInfo(title, STAGE_DOWNLOADING, 0))
             emitProgress(title, label, STAGE_DOWNLOADING, 0, 0L, 0L)
@@ -60,19 +68,19 @@ class MediaDownloadWorker(
                 val directory = downloadDirectory(Environment.DIRECTORY_MUSIC)
                 downloadAndPublish(
                     sourceUrl, directory, sanitizedTitle, extension, safeId,
-                    title, label, 0, 100,
+                    title, label,
                 )
             } else if (pairedAudioUrl.isNullOrBlank()) {
                 val sourceUrl = videoUrl ?: return@withContext failureData(title, label, "Missing video URL")
                 val directory = downloadDirectory(Environment.DIRECTORY_MOVIES)
                 downloadAndPublish(
                     sourceUrl, directory, sanitizedTitle, extension, safeId,
-                    title, label, 0, 100,
+                    title, label,
                 )
             } else {
                 val sourceVideoUrl = videoUrl ?: return@withContext failureData(title, label, "Missing video URL")
-                downloadToFile(sourceVideoUrl, tempVideoFile, title, label, 0, 70)
-                downloadToFile(pairedAudioUrl, tempAudioFile, title, label, 70, 20)
+                downloadToFile(sourceVideoUrl, tempVideoFile, title, label, STAGE_VIDEO)
+                downloadToFile(pairedAudioUrl, tempAudioFile, title, label, STAGE_AUDIO)
 
                 setForeground(createForegroundInfo(title, STAGE_MUXING, 92))
                 emitProgress(title, label, STAGE_MUXING, 92, tempVideoFile.length() + tempAudioFile.length(), 0L)
@@ -83,6 +91,7 @@ class MediaDownloadWorker(
                     if (!NativeMediaMuxer.mux(tempVideoFile, tempAudioFile, muxTemp)) {
                         throw IOException("Native MP4 muxing failed")
                     }
+                    currentCoroutineContext().ensureActive()
                     DownloadFilePublisher.publish(muxTemp, directory, sanitizedTitle, "mp4")
                 } finally {
                     muxTemp.delete()
@@ -103,7 +112,11 @@ class MediaDownloadWorker(
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (transient: TransientDownloadException) {
+        } catch (limited: RateLimitedDownloadException) {
+            if (!limited.alreadyPaused) BatchProviderExtractionGate.pauseFor(applicationContext, limited.retryAfterMs ?: 60_000L)
+            if (runAttemptCount < MAX_AUTOMATIC_RETRIES) Result.retry()
+            else failureData(title, label, "Provider rate limit reached. Retry later.")
+        } catch (transient: TransientBatchDownloadException) {
             if (runAttemptCount < MAX_AUTOMATIC_RETRIES) {
                 Result.retry()
             } else {
@@ -125,12 +138,11 @@ class MediaDownloadWorker(
         workId: String,
         title: String,
         label: String,
-        progressStart: Int,
-        progressSpan: Int,
     ): File {
         val temp = DownloadFilePublisher.createTemporaryFile(directory, workId)
         try {
-            downloadToFile(url, temp, title, label, progressStart, progressSpan)
+            downloadToFile(url, temp, title, label, STAGE_DOWNLOADING)
+            currentCoroutineContext().ensureActive()
             return DownloadFilePublisher.publish(temp, directory, baseName, extension)
         } finally {
             temp.delete()
@@ -154,87 +166,69 @@ class MediaDownloadWorker(
         targetFile: File,
         title: String,
         label: String,
-        progressStart: Int,
-        progressSpan: Int,
+        stage: String,
     ) {
-        targetFile.parentFile?.let { parent ->
-            if (!parent.exists() && !parent.mkdirs()) throw IOException("Could not create temporary directory")
-        }
-        targetFile.delete()
-
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", OkHttpDownloader.DESKTOP_USER_AGENT)
-            .build()
-
-        val response = try {
-            OkHttpDownloader.sharedClient.newCall(request).execute()
-        } catch (error: IOException) {
-            if (isStopped || !currentCoroutineContext().isActive) {
-                throw CancellationException("Download cancelled")
-            }
-            throw TransientDownloadException("Network request failed", error)
-        }
-
-        response.use {
-            if (!it.isSuccessful) {
-                val message = "HTTP " + it.code + " while downloading stream"
-                if (it.code == 408 || it.code == 429 || it.code in 500..599) {
-                    throw TransientDownloadException(message)
-                }
-                throw IOException(message)
-            }
-            val body = it.body ?: throw IOException("Empty response body")
-            val totalBytes = body.contentLength().coerceAtLeast(0L)
-            var downloaded = 0L
-            var lastEmitted = 0L
-            var completed = false
-
-            try {
-                body.byteStream().use { input ->
-                    FileOutputStream(targetFile).use { output ->
-                        val buffer = ByteArray(IO_BUFFER_BYTES)
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            if (isStopped) throw CancellationException("Download cancelled")
-                            val read = try {
-                                input.read(buffer)
-                            } catch (error: IOException) {
-                                if (isStopped || !currentCoroutineContext().isActive) {
-                                    throw CancellationException("Download cancelled")
-                                }
-                                throw TransientDownloadException("Network stream was interrupted", error)
-                            }
-                            if (read == -1) break
-                            output.write(buffer, 0, read)
-                            downloaded += read
-
-                            if (downloaded - lastEmitted >= PROGRESS_EMIT_INTERVAL_BYTES) {
-                                lastEmitted = downloaded
-                                val fraction = if (totalBytes > 0L) {
-                                    (downloaded.toDouble() / totalBytes.toDouble()).coerceIn(0.0, 1.0)
-                                } else 0.5
-                                val percent = (progressStart + (fraction * progressSpan).toInt()).coerceIn(0, 99)
-                                emitProgress(title, label, STAGE_DOWNLOADING, percent, downloaded, totalBytes)
-                                setForeground(createForegroundInfo(title, STAGE_DOWNLOADING, percent))
-                            }
+        val context = currentCoroutineContext()
+        val pairedAudio = stage == STAGE_AUDIO
+        suspend fun transfer(source: String) {
+            val meter = TransferMeter()
+            var lastNotification = 0L
+            downloadBatchMedia(
+                OkHttpDownloader.sharedClient, source, targetFile,
+                onBytes = { bytes, total ->
+                    val now = SystemClock.elapsedRealtime()
+                    meter.sample(bytes, total, now)?.let { stats ->
+                        val percent = stats.percent ?: 0
+                        emitProgress(title, label, stage, percent, bytes, total, stats.bytesPerSecond)
+                        if (bytes == 0L || now - lastNotification >= 1_000L) {
+                            lastNotification = now
+                            setForeground(createForegroundInfo(title, stage, percent, stats))
                         }
-                        output.flush()
-                        output.fd.sync()
                     }
-                }
-                if (downloaded == 0L) throw IOException("Downloaded stream was empty")
-                if (totalBytes > 0L && downloaded != totalBytes) {
-                    throw TransientDownloadException("Downloaded stream ended before all bytes arrived")
-                }
-                completed = true
-            } finally {
-                if (!completed) targetFile.delete()
-            }
+                },
+                checkActive = {
+                    context.ensureActive()
+                    if (isStopped) throw CancellationException("Download cancelled")
+                },
+            )
+        }
+
+        // If the video URL was refreshed, its companion audio URL is already fresh too.
+        val source = if (pairedAudio) refreshed?.pairedAudioUrl ?: url else url
+        try {
+            transfer(source)
+        } catch (rejected: BatchMediaUrlRejected) {
+            if (refreshed != null) throw rejected
+            emitProgress(title, label, "Refreshing stream", 0, 0, 0)
+            val option = refreshOption() ?: throw rejected
+            refreshed = option
+            val replacement = if (pairedAudio) option.pairedAudioUrl else option.streamUrl
+            if (replacement.isNullOrBlank() || replacement == source) throw rejected
+            transfer(replacement)
         }
     }
 
-    private suspend fun emitProgress(title: String, label: String, stage: String, percent: Int, bytes: Long, total: Long) {
+    private suspend fun refreshOption(): YouTubeStreamOption? {
+        val request = DownloadRepository(WorkManager.getInstance(applicationContext), applicationContext)
+            .getRetryRequest(id) ?: return null
+        val source = request.sourceVideoUrl ?: return null
+        return BatchProviderExtractionGate.mutex.withLock {
+            val remaining = BatchProviderExtractionGate.remainingCooldownMillis(applicationContext)
+            if (remaining > 0) throw RateLimitedDownloadException("Provider cooldown", remaining, alreadyPaused = true)
+            val bundle = YouTubeRepository().getStreamOptions(source, directFilesOnly = true).getOrElse { error ->
+                currentCoroutineContext().ensureActive()
+                val limited = generateSequence(error) { it.cause }.filterIsInstance<YouTubeRateLimitException>().firstOrNull()
+                if (limited != null) throw RateLimitedDownloadException("Provider cooldown", RetryAfterParser.parseMillis(limited.retryAfter))
+                if (error is IOException) throw TransientBatchDownloadException("Could not refresh the stream.", error)
+                return@withLock null
+            }
+            selectRetryOption(request, bundle.streams)
+        }
+    }
+
+    private suspend fun emitProgress(
+        title: String, label: String, stage: String, percent: Int, bytes: Long, total: Long, speed: Long = 0,
+    ) {
         setProgress(
             workDataOf(
                 KEY_TITLE to title,
@@ -243,6 +237,7 @@ class MediaDownloadWorker(
                 KEY_STAGE to stage,
                 KEY_BYTES_DOWNLOADED to bytes,
                 KEY_TOTAL_BYTES to total,
+                KEY_SPEED to speed,
             ),
         )
     }
@@ -258,14 +253,21 @@ class MediaDownloadWorker(
             ),
         )
 
-    private fun createForegroundInfo(title: String, stage: String, percent: Int): ForegroundInfo {
+    private fun createForegroundInfo(
+        title: String, stage: String, percent: Int, stats: TransferStats? = null,
+    ): ForegroundInfo {
+        val detail = stats?.let {
+            val progress = it.percent?.let { value -> "$value% · " }.orEmpty()
+            "$progress${it.details()}"
+        } ?: stage
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(title)
-            .setContentText(stage + " (" + percent + "%)")
+            .setContentText(detail)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(if (stats == null) stage else "$stage · $detail"))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setProgress(100, percent, percent == 0)
+            .setProgress(100, percent, stats?.percent == null)
             .build()
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ForegroundInfo(id.hashCode(), notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
@@ -284,8 +286,6 @@ class MediaDownloadWorker(
     private fun sanitizeFilename(raw: String): String =
         raw.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().take(80).ifBlank { "download" }
 
-    private class TransientDownloadException(message: String, cause: Throwable? = null) : IOException(message, cause)
-
     companion object {
         const val CHANNEL_ID = "download_channel"
         const val WORK_TAG = "musicplayer_download"
@@ -301,15 +301,16 @@ class MediaDownloadWorker(
         const val KEY_STAGE = "key_stage"
         const val KEY_BYTES_DOWNLOADED = "key_bytes_downloaded"
         const val KEY_TOTAL_BYTES = "key_total_bytes"
+        const val KEY_SPEED = "key_bytes_per_second"
         const val KEY_OUTPUT_PATH = "key_output_path"
         const val KEY_ERROR_MESSAGE = "key_error_message"
         const val STAGE_QUEUED = "Queued"
         const val STAGE_DOWNLOADING = "Downloading"
+        const val STAGE_VIDEO = "Downloading video"
+        const val STAGE_AUDIO = "Downloading audio"
         const val STAGE_MUXING = "Muxing"
         const val STAGE_COMPLETED = "Completed"
         const val STAGE_FAILED = "Failed"
-        private const val IO_BUFFER_BYTES = 16 * 1024
-        private const val PROGRESS_EMIT_INTERVAL_BYTES = 512 * 1024L
         private const val MAX_AUTOMATIC_RETRIES = 3
 
         fun buildInputData(

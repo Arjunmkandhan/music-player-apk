@@ -6,6 +6,14 @@ import com.example.musicplayer.data.youtube.OkHttpDownloader
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import okhttp3.Call
 import okhttp3.Request
 
@@ -18,7 +26,12 @@ internal class RateLimitedDownloadException(
     val alreadyPaused: Boolean = false,
 ) : IOException(message)
 
-/** Called on the worker's I/O dispatcher with a same-directory staging path. */
+// Bound open media responses across jobs, including single downloads. Extraction has its own gate.
+private val mediaSlots = Semaphore(5)
+
+private data class ResumePoint(val offset: Long, val total: Long, val tag: String)
+
+/** Both workers supply a private staging file. Only a validated, complete response can leave it behind. */
 internal suspend fun downloadBatchMedia(
     client: Call.Factory,
     url: String,
@@ -26,65 +39,123 @@ internal suspend fun downloadBatchMedia(
     onBytes: suspend (downloaded: Long, total: Long) -> Unit = { _, _ -> },
     checkActive: () -> Unit,
 ) {
-    val request = Request.Builder().url(url).header("User-Agent", OkHttpDownloader.DESKTOP_USER_AGENT).build()
     var completed = false
     try {
-        checkActive()
-        val response = try {
-            client.newCall(request).execute()
-        } catch (error: IOException) {
+        mediaSlots.withPermit {
+            val resume = transferOnce(client, url, target, null, onBytes, checkActive)
+            if (resume != null) transferOnce(client, url, target, resume, onBytes, checkActive)
             checkActive()
-            throw TransientBatchDownloadException("Network request failed during batch download.", error)
+            completed = true
         }
+    } finally {
+        if (!completed) target.delete()
+    }
+}
 
+private suspend fun transferOnce(
+    client: Call.Factory,
+    url: String,
+    target: File,
+    resume: ResumePoint?,
+    onBytes: suspend (Long, Long) -> Unit,
+    checkActive: () -> Unit,
+): ResumePoint? = coroutineScope {
+    checkActive()
+    val request = Request.Builder().url(url)
+        .header("User-Agent", OkHttpDownloader.DESKTOP_USER_AGENT)
+        .header("Accept-Encoding", "identity")
+        .apply {
+            if (resume != null) {
+                header("Range", "bytes=${resume.offset}-")
+                header("If-Range", resume.tag)
+            }
+        }.build()
+    val call = client.newCall(request)
+    // Wake blocked socket reads when WorkManager stops the parent coroutine.
+    val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
+        try {
+            awaitCancellation()
+        } finally {
+            if (!this@coroutineScope.isActive) call.cancel()
+        }
+    }
+    try {
+        val response = try {
+            call.execute()
+        } catch (error: IOException) {
+            this@coroutineScope.ensureActive()
+            checkActive()
+            throw TransientBatchDownloadException("Media request failed.", error)
+        }
         response.use {
             when (it.code) {
                 403, 410 -> throw BatchMediaUrlRejected(it.code)
                 408, in 500..599 -> throw TransientBatchDownloadException("HTTP ${it.code} while downloading media.")
                 429 -> throw RateLimitedDownloadException(
-                    "HTTP 429 from media host.",
-                    RetryAfterParser.parseMillis(it.header("Retry-After")),
+                    "HTTP 429 from media host.", RetryAfterParser.parseMillis(it.header("Retry-After")),
                 )
+                416 -> throw TransientBatchDownloadException("Media host rejected the requested byte range.")
+                200, 206 -> Unit
+                else -> throw IOException("HTTP ${it.code} while downloading media.")
             }
-            if (!it.isSuccessful) throw IOException("HTTP ${it.code} while downloading media.")
             val body = it.body ?: throw TransientBatchDownloadException("Media host returned an empty response.")
-            val expectedLength = body.contentLength()
-            if (it.code == 206 && (expectedLength <= 0 ||
-                    it.header("Content-Range") != "bytes 0-${expectedLength - 1}/$expectedLength")) {
-                throw TransientBatchDownloadException("Media host returned only part of the file.")
+            val type = body.contentType()
+            if (type?.type == "text" || type?.subtype in setOf("json", "xml", "dash+xml", "vnd.apple.mpegurl", "x-mpegurl")) {
+                throw IOException("Media host did not return a direct media file.")
             }
-            val contentType = body.contentType()
-            if (contentType?.type == "text" || contentType?.subtype == "json") {
-                throw IOException("Media host returned text instead of a playable file.")
+            if (it.code == 200 && it.header("Content-Range") != null) {
+                throw TransientBatchDownloadException("Unexpected byte range on a full response.")
             }
-            var downloaded = 0L
-            onBytes(downloaded, expectedLength)
-            body.byteStream().use { input ->
-                FileOutputStream(target).use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
+            if (!it.header("Content-Encoding", "identity").equals("identity", ignoreCase = true)) {
+                throw IOException("Unsupported media content encoding.")
+            }
+            val length = body.contentLength()
+            val tag = it.header("ETag")
+            // A full 200 in response to If-Range means replace, never append.
+            val append = resume?.takeIf { response.code == 206 }
+            val start = append?.offset ?: 0L
+            val total = append?.total ?: length
+            if (it.code == 206 && (total <= start ||
+                    it.header("Content-Range") != "bytes $start-${total - 1}/$total" ||
+                    (length >= 0 && length != total - start) ||
+                    (append != null && (tag != append.tag || target.length() != start)))) {
+                throw TransientBatchDownloadException("Media host returned an inconsistent byte range.")
+            }
+            val canResume = resume == null && total > 0 && tag != null &&
+                tag.length >= 2 && tag.startsWith('"') && tag.endsWith('"')
+            var downloaded = start
+            if (start == 0L) onBytes(0L, total)
+            val input = body.byteStream()
+            FileOutputStream(target, append != null).use { output ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    checkActive()
+                    val count = try {
+                        input.read(buffer)
+                    } catch (error: IOException) {
+                        this@coroutineScope.ensureActive()
                         checkActive()
-                        val count = try {
-                            input.read(buffer)
-                        } catch (error: IOException) {
-                            checkActive()
-                            throw TransientBatchDownloadException("Media stream was interrupted.", error)
+                        if (canResume && downloaded in 1 until total) {
+                            return@coroutineScope ResumePoint(downloaded, total, requireNotNull(tag))
                         }
-                        if (count < 0) break
-                        output.write(buffer, 0, count)
-                        downloaded += count
-                        onBytes(downloaded, expectedLength)
+                        throw TransientBatchDownloadException("Media stream was interrupted.", error)
                     }
-                    if (downloaded <= 0L || (expectedLength > 0L && downloaded != expectedLength)) {
-                        throw TransientBatchDownloadException("Media transfer ended before all bytes arrived.")
-                    }
-                    output.fd.sync()
+                    if (count < 0) break
+                    output.write(buffer, 0, count)
+                    downloaded += count
+                    onBytes(downloaded, total)
                 }
+                if (canResume && downloaded in 1 until total) {
+                    return@coroutineScope ResumePoint(downloaded, total, requireNotNull(tag))
+                }
+                if (downloaded <= 0L || (total >= 0L && downloaded != total)) {
+                    throw TransientBatchDownloadException("Media transfer ended before all bytes arrived.")
+                }
+                output.fd.sync()
             }
-            checkActive()
+            null
         }
-        completed = true
     } finally {
-        if (!completed) target.delete()
+        watcher.cancel()
     }
 }

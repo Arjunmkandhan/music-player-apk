@@ -193,6 +193,7 @@ fun RemotePlaylistDownloadsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            PlaylistSpeed(transfers)
                             if (jobItems.isNotEmpty()) {
                                 TextButton(onClick = { showAllTracks = !showAllTracks }) {
                                     Text(if (showAllTracks) "Hide track statuses" else "Show all track statuses")

@@ -199,7 +199,7 @@ class LinkImportViewModel(
 
     private suspend fun loadFormats(videoUrl: String, sourceUrl: String) {
         _uiState.update { it.copy(isResolving = false, isLoadingFormats = true, error = null, sourceUrl = sourceUrl) }
-        youTubeRepository.getStreamOptions(videoUrl)
+        youTubeRepository.getStreamOptions(videoUrl, directFilesOnly = true)
             .onSuccess { bundle ->
                 _uiState.update {
                     it.copy(

@@ -50,6 +50,7 @@ data class YouTubeUiState(
     val playbackError: String? = null,
     val revision: Int = 0,
     val activeBundle: YouTubeStreamBundle? = null,
+    val directBundle: YouTubeStreamBundle? = null,
     val selectedPlayStream: YouTubeStreamOption? = null,
     val isPlayerVisible: Boolean = false,
     val formatSheetBundle: YouTubeStreamBundle? = null,
@@ -187,12 +188,14 @@ class YouTubeViewModel(
             it.copy(
                 pendingVideo = video, isLoadingStreams = true, playbackError = null,
                 activeBundle = if (retry) it.activeBundle else null,
+                directBundle = if (retry) it.directBundle else null,
                 selectedPlayStream = if (retry) it.selectedPlayStream else null,
                 isPlayerVisible = true,
             )
         }
         watchJob = viewModelScope.launch {
-            val bundle = youTubeRepository.getStreamOptions(video.url).getOrNull()
+            val watch = youTubeRepository.watchOptions(video.url).getOrNull()
+            val bundle = watch?.playback
             ensureActive()
             val options = playbackOptions(bundle?.streams.orEmpty())
             val selected = options.firstOrNull { retry && it.id == previous.selectedPlayStream?.id }
@@ -201,6 +204,7 @@ class YouTubeViewModel(
                 it.copy(
                     isLoadingStreams = false,
                     activeBundle = if (selected != null) bundle else it.activeBundle,
+                    directBundle = if (selected != null) watch?.downloads else it.directBundle,
                     selectedPlayStream = selected ?: it.selectedPlayStream,
                     revision = if (selected != null) it.revision + 1 else it.revision,
                     playbackError = when {
@@ -230,6 +234,7 @@ class YouTubeViewModel(
                 pendingVideo = null,
                 playbackError = null,
                 activeBundle = null,
+                directBundle = null,
                 selectedPlayStream = null,
             )
         }
@@ -244,7 +249,7 @@ class YouTubeViewModel(
         }
         formatsJob = viewModelScope.launch {
             _uiState.update { it.copy(loadingFormats = true) }
-            val result = youTubeRepository.getStreamOptions(video.url)
+            val result = youTubeRepository.getStreamOptions(video.url, directFilesOnly = true)
             ensureActive()
             _uiState.update {
                 it.copy(
@@ -257,7 +262,7 @@ class YouTubeViewModel(
     }
 
     fun openFormatSheetFromPlayer() {
-        val current = _uiState.value.activeBundle ?: return
+        val current = _uiState.value.directBundle ?: return
         formatsJob?.cancel()
         _uiState.update { it.copy(loadingFormats = false, formatSheetBundle = current) }
     }
@@ -308,7 +313,7 @@ class YouTubeViewModel(
             }
 
             _uiState.update { it.copy(statusMessage = "Refreshing ${retryRequest.label}...") }
-            youTubeRepository.getStreamOptions(sourceVideoUrl)
+            youTubeRepository.getStreamOptions(sourceVideoUrl, directFilesOnly = true)
                 .onSuccess { bundle ->
                     val option = selectRetryOption(retryRequest, bundle.streams)
                     if (option == null) {

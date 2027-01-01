@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.work.WorkInfo
 import com.example.musicplayer.download.DownloadItemState
+import com.example.musicplayer.download.TransferStats
 import com.example.musicplayer.ui.components.formatBytes
 import java.util.UUID
 
@@ -167,7 +168,7 @@ private fun DownloadItemCard(
                     val subtitle = buildString {
                         if (item.formatLabel.isNotBlank()) append("${item.formatLabel} • ")
                         append(item.stage)
-                        if (item.bytesDownloaded > 0L) {
+                        if (!isActive && item.bytesDownloaded > 0L) {
                             append(" • ${formatBytes(item.bytesDownloaded)}")
                             if (item.totalBytes > 0L) {
                                 append(" / ${formatBytes(item.totalBytes)}")
@@ -249,14 +250,27 @@ private fun DownloadItemCard(
             }
 
             if (isActive) {
-                LinearProgressIndicator(
-                    progress = { (item.progressPercent.coerceIn(0, 100)) / 100f },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp),
-                    color = MaterialTheme.colorScheme.secondary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                )
+                val stats = TransferStats(item.bytesDownloaded, item.totalBytes, item.bytesPerSecond)
+                val indicator = Modifier.fillMaxWidth().height(4.dp)
+                if (item.workState == WorkInfo.State.RUNNING && stats.percent != null) {
+                    LinearProgressIndicator(
+                        progress = { item.progressPercent.coerceIn(0, 100) / 100f },
+                        modifier = indicator,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                } else {
+                    LinearProgressIndicator(modifier = indicator)
+                }
+                val detail = buildList {
+                    if (item.workState == WorkInfo.State.RUNNING) {
+                        stats.percent?.let { add("$it%") }
+                        if (stats.bytes > 0 || stats.total > 0) add(stats.details())
+                        if (item.attempt > 1) add("Attempt ${item.attempt}")
+                    } else if (item.attempt > 0) add("Waiting to retry")
+                }
+                if (detail.isNotEmpty()) {
+                    Text(detail.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                }
             }
 
             if (isFailed && !item.errorMessage.isNullOrBlank()) {

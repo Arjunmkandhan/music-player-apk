@@ -18,6 +18,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import com.example.musicplayer.download.TransferStats
+import com.example.musicplayer.download.transferSize
 import com.example.musicplayer.download.BatchTransferPhase
 import com.example.musicplayer.download.BatchTransferProgress
 import androidx.compose.ui.Modifier
@@ -126,13 +128,13 @@ internal fun TrackTransferStatus(
         }
     }
     val fraction = progress?.fraction
-    val detail = when {
-        fraction != null -> " · ${(fraction * 100).toInt()}%"
-        progress != null && progress.bytes > 0 -> " · ${formatArchiveBytes(progress.bytes)}"
-        else -> ""
-    }
+    val stats = progress?.let { TransferStats(it.bytes, it.totalBytes, it.bytesPerSecond) }
+    val detail = stats?.percent?.let { " · $it%" }.orEmpty()
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(status + detail, style = MaterialTheme.typography.bodySmall)
+        if (stats != null && (stats.bytes > 0 || stats.total > 0)) {
+            Text(stats.details(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (item?.status == BatchJobItemStatus.DOWNLOADING ||
             item?.status == BatchJobItemStatus.MATCHING
         ) {
@@ -143,7 +145,15 @@ internal fun TrackTransferStatus(
 }
 
 @Composable
-internal fun JobSummary(job: BatchJobEntity, items: List<BatchJobItemEntity>) {
+internal fun PlaylistSpeed(transfers: Map<Long, BatchTransferProgress>) {
+    val speed = transfers.values.sumOf { it.bytesPerSecond }
+    if (speed > 0) {
+        Text("Combined speed · ${transferSize(speed)}/s", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+internal fun JobSummary(job: BatchJobEntity, items: List<BatchJobItemEntity>, transfers: Map<Long, BatchTransferProgress>) {
     val completed = items.count { it.status == BatchJobItemStatus.SUCCEEDED }
     val failed = items.count { it.status == BatchJobItemStatus.FAILED }
     val total = items.size
@@ -163,6 +173,7 @@ internal fun JobSummary(job: BatchJobEntity, items: List<BatchJobItemEntity>) {
             Text(job.status.displayName(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
             Text("$completed of $total tracks downloaded • $active active • $waiting waiting • $failed failed",
                 style = MaterialTheme.typography.bodySmall)
+            PlaylistSpeed(transfers)
             if (awaitingSelection > 0) {
                 Text("$awaitingSelection track(s) need a YouTube match. Open the track in the playlist to choose one.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)

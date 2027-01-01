@@ -1,7 +1,8 @@
 # Current tasks
 | ID | Scope | Status |
 |---|---|---|
-| REL-320 | Drop 3.2.0-beta (build 8) | Version and release notes prepared; release CI/signing and asset verification pending. Device and policy checks remain open. |
+| DL-01 | Faster and more reliable transfers with live statistics | 3.3.0-beta (9) prepared. 38 focused JVM tests passed. Android CI and device acceptance pending. |
+| REL-320 | Drop 3.2.0-beta (build 8) | Signed APK and SHA-256 assets listed on GitHub. Device and policy checks remain open. |
 | YT-02 | Drop local watch history and home topic | Source on main at 046c3ae; combined CI 52743990111 passed; device verification pending. |
 | YT-03 | Official account library, incremental edits and remembered-channel restore | Source on main at 979b15c; CI 52743990111 passed. Physical-device acceptance and policy review before wider OAuth availability remain pending; native history/recommendations out of scope. |
 | REL-310 | Drop 3.1.0-beta, build 7 | Release prepared. Verify the signed APK and checksum on the [release page](https://github.com/Arjunmkandhan/music-player-apk/releases/tag/v3.1.0-beta). Device checks pending. |
