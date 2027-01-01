@@ -1,7 +1,8 @@
 # Ownership and coordination
 | Task | Owner | Paths | Status |
 |---|---|---|---|
-| DL-02 | Codex GPT-6 | Source format mapping, download selection, playlist options, tests, docs and version | Implementation lock released. Local checks passed, CI and device verification pending. |
+| DL-03 | Codex GPT-6 | Transfer performance, download workers, tests and release docs | Implementation lock released. Focused tests passed. Hosted CI and device checks pending. |
+| DL-02 | Codex GPT-6 | Source format mapping, download selection, playlist options, tests, docs and version | Lock released. Android CI passed. Device checks pending. |
 | DL-01 | Codex GPT-6 | download/, download UI, transfer tests, release metadata, docs and index | Implementation lock released. Local checks passed, CI and device acceptance pending. |
 | YT-02 local discovery | ChatGPT GPT-6.2 | YouTubeScreen, YouTubeViewModel, YouTubePlayerView, local discovery store and tests, account docs, task records and inventory | Local feature source at 046c3ae; combined CI passed at 979b15c; device checks pending; lock released |
 | YT-03 account library | ChatGPT GPT-6.2 | YouTube account state/consent, official API library, account menu, watch screen, tests, docs and index | Source implemented at 979b15c; CI passed; device OAuth acceptance and policy review pending; lock released |

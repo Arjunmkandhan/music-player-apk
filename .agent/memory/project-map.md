@@ -21,7 +21,7 @@
 - Remote playlists: P/ui/dynamicplaylists/ -> P/download/{BatchJobRepository,PlaylistBatchWorker,DynamicPlaylistSyncRepository,DynamicPlaylistArchiveRepository,DynamicPlaylistIntegrityRepository}.kt -> P/data/local/dao/{BatchJobDao,DynamicPlaylistDao}.kt; I/download.
 - Remote detail: P/ui/dynamicplaylists/{DynamicPlaylistDetailScreen,DynamicPlaylistOrdering,RemotePlaylistPanels}.kt; T/ui/dynamicplaylists; I/ui/dynamicplaylists.
 - Publishing: P/download/{DownloadFilePublisher,BatchAudioFile,BatchMediaRegistrationRepository}.kt; T/download; I/download.
-- Shared transfers and playlist queue: P/download/{BatchDownloadPolicy,BatchMediaTransfer,BatchTransferProgress,TransferStats,TransferQueue}.kt; T/download/{BatchDownloadPolicyTest,BatchTransferProgressTest,TransferStatsTest,TransferRecoveryTest,TransferQueueTest}.kt.
+- Shared transfers and playlist queue: P/download/{AudioAcceleration,BatchDownloadPolicy,BatchMediaTransfer,BatchTransferProgress,TransferStats,TransferQueue}.kt; T/download/{AudioTransferSpeedTest,BatchDownloadPolicyTest,BatchTransferProgressTest,TransferStatsTest,TransferRecoveryTest,TransferQueueTest}.kt.
 - Matching: P/data/youtube/YouTubeTrackMatcher.kt; T/data/youtube.
 - Settings: P/ui/settings/{AppSettingsRepository,SettingsScreen}.kt; about P/ui/about/AboutScreen.kt.
 - Local-sync: P/data/local/LocalFolderSyncRepository.kt, P/data/local/entity/LocalSyncOverrideEntity.kt, P/data/local/dao/PlaylistDao.kt, P/MainActivity.kt; T/data/local/dao/LocalSyncOrderTest.kt. See ../index/features/local-sync.json.

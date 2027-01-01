@@ -500,17 +500,16 @@ class PlaylistBatchWorker(
         report: suspend (BatchTransferPhase, TransferStats) -> Unit,
     ) {
         val jobContext = currentCoroutineContext()
-        val meter = TransferMeter()
-        downloadBatchMedia(
-            OkHttpDownloader.sharedClient, url, target,
-            checkActive = {
-                jobContext.ensureActive()
-                if (isStopped) throw CancellationException("Batch download was stopped.")
-            },
-            onBytes = { bytes, total ->
-                meter.sample(bytes, total, SystemClock.elapsedRealtime())?.let { report(phase, it) }
-            },
-        )
+        withTransferProgress(report = { report(phase, it) }) { update ->
+            downloadBatchMedia(
+                OkHttpDownloader.sharedClient, url, target,
+                checkActive = {
+                    jobContext.ensureActive()
+                    if (isStopped) throw CancellationException("Batch download was stopped.")
+                },
+                onBytes = { bytes, total -> update(bytes, total) },
+            )
+        }
     }
 
     private suspend fun failItem(item: BatchJobItemEntity, code: String, message: String) {

@@ -1,7 +1,8 @@
 # Current tasks
 | ID | Scope | Status |
 |---|---|---|
-| DL-02 | Expose source audio formats | 3.4.0-beta (10) prepared. 44 focused tests passed locally. Hosted CI and device verification pending. |
+| DL-03 | Reduce wait and transfer overhead for songs | 3.4.1-beta (11) prepared. 49 focused tests and controlled timing checks passed. Hosted CI and device checks pending. |
+| DL-02 | Expose source audio formats | 3.4.0-beta (10) published at 502d192, Android CI 53155133700 passed. Device checks pending. |
 | DL-01 | Faster and more reliable transfers with live statistics | 3.3.0-beta (9) published at 521bc76, Android CI 53126221689 passed. Device verification pending. |
 | REL-320 | Drop 3.2.0-beta (build 8) | Signed APK and SHA-256 assets listed on GitHub. Device and policy checks remain open. |
 | YT-02 | Drop local watch history and home topic | Source on main at 046c3ae; combined CI 52743990111 passed; device verification pending. |

@@ -3,6 +3,7 @@ package com.example.musicplayer.download
 // Context: Transfers batch media into staging files and classifies HTTP failures.
 
 import com.example.musicplayer.data.youtube.OkHttpDownloader
+import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -36,13 +37,14 @@ internal suspend fun downloadBatchMedia(
     client: Call.Factory,
     url: String,
     target: File,
+    acceleration: AudioAcceleration? = null,
     onBytes: suspend (downloaded: Long, total: Long) -> Unit = { _, _ -> },
     checkActive: () -> Unit,
 ) {
     var completed = false
     try {
         mediaSlots.withPermit {
-            val resume = transferOnce(client, url, target, null, onBytes, checkActive)
+            val resume = transferOnce(client, url, target, null, onBytes, checkActive, acceleration)
             if (resume != null) transferOnce(client, url, target, resume, onBytes, checkActive)
             checkActive()
             completed = true
@@ -59,6 +61,7 @@ private suspend fun transferOnce(
     resume: ResumePoint?,
     onBytes: suspend (Long, Long) -> Unit,
     checkActive: () -> Unit,
+    acceleration: AudioAcceleration? = null,
 ): ResumePoint? = coroutineScope {
     checkActive()
     val request = Request.Builder().url(url)
@@ -71,6 +74,7 @@ private suspend fun transferOnce(
             }
         }.build()
     val call = client.newCall(request)
+    var tail: AudioTail? = null
     // Wake blocked socket reads when WorkManager stops the parent coroutine.
     val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
         try {
@@ -99,8 +103,7 @@ private suspend fun transferOnce(
                 else -> throw IOException("HTTP ${it.code} while downloading media.")
             }
             val body = it.body ?: throw TransientBatchDownloadException("Media host returned an empty response.")
-            val type = body.contentType()
-            if (type?.type == "text" || type?.subtype in setOf("json", "xml", "dash+xml", "vnd.apple.mpegurl", "x-mpegurl")) {
+            if (!it.hasMediaContentType()) {
                 throw IOException("Media host did not return a direct media file.")
             }
             if (it.code == 200 && it.header("Content-Range") != null) {
@@ -123,10 +126,16 @@ private suspend fun transferOnce(
             }
             val canResume = resume == null && total > 0 && tag != null &&
                 tag.length >= 2 && tag.startsWith('"') && tag.endsWith('"')
+            var candidate = acceleration?.takeIf { _ ->
+                canResume && response.code == 200 && total in 2_097_152L..33_554_432L &&
+                    response.header("Accept-Ranges").equals("bytes", ignoreCase = true)
+            }
+            val started = candidate?.nowMs?.invoke() ?: 0L
             var downloaded = start
             if (start == 0L) onBytes(0L, total)
             val input = body.byteStream()
-            FileOutputStream(target, append != null).use { output ->
+            FileOutputStream(target, append != null).use { file ->
+                val output = BufferedOutputStream(file, 128 * 1024)
                 val buffer = ByteArray(64 * 1024)
                 while (true) {
                     checkActive()
@@ -136,6 +145,7 @@ private suspend fun transferOnce(
                         this@coroutineScope.ensureActive()
                         checkActive()
                         if (canResume && downloaded in 1 until total) {
+                            output.flush()
                             return@coroutineScope ResumePoint(downloaded, total, requireNotNull(tag))
                         }
                         throw TransientBatchDownloadException("Media stream was interrupted.", error)
@@ -143,19 +153,47 @@ private suspend fun transferOnce(
                     if (count < 0) break
                     output.write(buffer, 0, count)
                     downloaded += count
+                    candidate?.let { policy ->
+                        val elapsed = policy.nowMs() - started
+                        if (elapsed >= 750L) {
+                            candidate = null
+                            tail = AudioTail.start(
+                                this@coroutineScope, policy, mediaSlots, client, response.request,
+                                requireNotNull(tag), total, downloaded, elapsed,
+                            )
+                        }
+                    }
+                    val extra = tail
+                    if (extra != null && downloaded > extra.offset) {
+                        val suffix = extra.ready(buffer, count, downloaded)
+                        extra.stop()
+                        tail = null
+                        if (suffix != null && downloaded < total) {
+                            checkActive()
+                            val skip = (downloaded - extra.offset).toInt()
+                            output.write(suffix, skip, suffix.size - skip)
+                            downloaded = total
+                            // Avoid draining the unused remainder on HTTP/1 connection close.
+                            call.cancel()
+                            onBytes(downloaded, total)
+                            break
+                        }
+                    }
                     onBytes(downloaded, total)
                 }
+                output.flush()
                 if (canResume && downloaded in 1 until total) {
                     return@coroutineScope ResumePoint(downloaded, total, requireNotNull(tag))
                 }
                 if (downloaded <= 0L || (total >= 0L && downloaded != total)) {
                     throw TransientBatchDownloadException("Media transfer ended before all bytes arrived.")
                 }
-                output.fd.sync()
+                file.fd.sync()
             }
             null
         }
     } finally {
+        tail?.stop()
         watcher.cancel()
     }
 }

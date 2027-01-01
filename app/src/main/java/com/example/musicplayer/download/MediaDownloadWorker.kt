@@ -6,6 +6,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Environment
 import android.os.SystemClock
@@ -171,26 +172,40 @@ class MediaDownloadWorker(
         val context = currentCoroutineContext()
         val pairedAudio = stage == STAGE_AUDIO
         suspend fun transfer(source: String) {
-            val meter = TransferMeter()
-            var lastNotification = 0L
-            downloadBatchMedia(
-                OkHttpDownloader.sharedClient, source, targetFile,
-                onBytes = { bytes, total ->
-                    val now = SystemClock.elapsedRealtime()
-                    meter.sample(bytes, total, now)?.let { stats ->
-                        val percent = stats.percent ?: 0
-                        emitProgress(title, label, stage, percent, bytes, total, stats.bytesPerSecond)
-                        if (bytes == 0L || now - lastNotification >= 1_000L) {
-                            lastNotification = now
-                            setForeground(createForegroundInfo(title, stage, percent, stats))
+            val acceleration = if (inputData.getBoolean(KEY_IS_AUDIO_ONLY, false)) {
+                AudioAcceleration(
+                    unmetered = {
+                        try {
+                            val network = applicationContext.getSystemService(ConnectivityManager::class.java)
+                            network?.isActiveNetworkMetered == false &&
+                                BatchProviderExtractionGate.remainingCooldownMillis(applicationContext) == 0L
+                        } catch (_: SecurityException) {
+                            false
                         }
-                    }
-                },
-                checkActive = {
-                    context.ensureActive()
-                    if (isStopped) throw CancellationException("Download cancelled")
-                },
-            )
+                    },
+                    pauseFor = { BatchProviderExtractionGate.pauseFor(applicationContext, it) },
+                )
+            } else null
+            var lastNotification = if (stage == STAGE_DOWNLOADING) SystemClock.elapsedRealtime() else 0L
+            withTransferProgress(report = { stats ->
+                val now = SystemClock.elapsedRealtime()
+                val percent = stats.percent ?: 0
+                emitProgress(title, label, stage, percent, stats.bytes, stats.total, stats.bytesPerSecond)
+                if (lastNotification == 0L || now - lastNotification >= 1_000L) {
+                    lastNotification = now
+                    setForeground(createForegroundInfo(title, stage, percent, stats))
+                }
+            }) { update ->
+                downloadBatchMedia(
+                    OkHttpDownloader.sharedClient, source, targetFile,
+                    acceleration = acceleration,
+                    onBytes = { bytes, total -> update(bytes, total) },
+                    checkActive = {
+                        context.ensureActive()
+                        if (isStopped) throw CancellationException("Download cancelled")
+                    },
+                )
+            }
         }
 
         // If the video URL was refreshed, its companion audio URL is already fresh too.

@@ -71,11 +71,19 @@ internal object DownloadFilePublisher {
         return File.createTempFile(".musicplayer-$safeWorkId-", ".part", directory)
     }
 
+    private val lastCleanup = LinkedHashMap<String, Long>()
+
     fun cleanupAbandonedTemporaryFiles(directory: File, nowMillis: Long = System.currentTimeMillis()) {
+        val path = directory.absolutePath
+        synchronized(lastCleanup) {
+            val previous = lastCleanup[path]
+            if (previous != null && nowMillis - previous in 0 until TimeUnit.HOURS.toMillis(1)) return
+            lastCleanup[path] = nowMillis
+            if (lastCleanup.size > 64) lastCleanup.remove(lastCleanup.keys.first())
+        }
         val cutoff = nowMillis - TimeUnit.DAYS.toMillis(7)
-        directory.listFiles()
-            ?.filter { it.name.startsWith(".musicplayer-") && it.extension == "part" && it.lastModified() < cutoff }
-            ?.forEach { it.delete() }
+        directory.listFiles { _, name -> name.startsWith(".musicplayer-") && name.endsWith(".part") }
+            ?.forEach { if (it.lastModified() < cutoff) it.delete() }
     }
 
     /**

@@ -3,6 +3,9 @@ package com.example.musicplayer.download
 // Context: Samples one stream's byte counts on a monotonic clock for cards and notifications.
 
 import java.util.Locale
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 internal data class TransferStats(val bytes: Long, val total: Long, val bytesPerSecond: Long) {
     val percent: Int?
@@ -51,5 +54,23 @@ internal class TransferMeter {
         lastMs = nowMs
         lastBytes = bytes
         return TransferStats(bytes, total, speed)
+    }
+}
+
+// Only the latest sample matters if a WorkManager write is slow. Join before the
+// next phase so a delayed update can never overwrite processing or completion.
+internal suspend fun withTransferProgress(
+    report: suspend (TransferStats) -> Unit,
+    transfer: suspend (update: (Long, Long) -> Unit) -> Unit,
+) = coroutineScope {
+    val updates = Channel<TransferStats>(Channel.CONFLATED)
+    val meter = TransferMeter()
+    launch { for (sample in updates) report(sample) }
+    try {
+        transfer { bytes, total ->
+            meter.sample(bytes, total, System.nanoTime() / 1_000_000L)?.let { updates.trySend(it) }
+        }
+    } finally {
+        updates.close()
     }
 }

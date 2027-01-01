@@ -1,15 +1,18 @@
 # Handoff
 
 ## Goal
-Expose audio choices based on the direct files supplied for a track in Drop 3.4.0-beta (10).
+Reduce song transfer time in Drop 3.4.1-beta (11) while preserving source choices and recovery.
 
 ## Completed
-- Single picker, WebM audio naming, shared suffix recognition, playlist coverage, explicit fallback and legacy retries. Release metadata and regression tests added.
-- 44 focused JVM tests passed with the pinned NewPipe extractor. Inventory and context checks passed. Previous release 3.3.0-beta passed Android CI 53126221689.
+- Buffered writes, bounded directory scans, asynchronous progress and one optional verified range for slow individual songs.
+- 49 focused JVM tests passed. A loopback test limited each response separately. Five measured 4 MiB runs per build gave medians of 5.53 s for build 10 and 3.62 s for build 11.
 
-## Constraints and risks
-- Use only identified direct source audio. Spotify choices come from a matched recording. Format checks are optional and stop on provider cooldown. No conversion or new Room schema.
-- Device codec support, real provider availability and upgrade testing remain open.
+## Decisions and constraints
+- Keep the original request alive until the extra bytes are ready and validated. Retain five total media slots, provider cooldown and the single recovery attempt.
+- Metered connections, playlist jobs and videos skip the extra range. No schema, permission or dependency changes.
+
+## Open risks
+Actual speed depends on provider support and shared bandwidth. The extra request can consume redundant bytes. Android device and live source checks are pending.
 
 ## Next step
-Check the build 10 Android CI and signed release assets. Verify audio options, library rescan and mixed playlist choices on a device.
+Verify build 11 Android CI and signed assets, then compare authorized downloads with build 10 on a device, including metered mode and cancellation.

@@ -35,12 +35,15 @@
     "TransferMeter.sample",
     "processQueue",
     "sourceAudioOptions",
-    "PlaylistFormatCheck.inspect"
+    "PlaylistFormatCheck.inspect",
+    "AudioTail.start",
+    "withTransferProgress"
   ],
   "contracts": [
     "Room owns durable playlist state. WorkManager carries transient per-attempt byte and speed samples. Keep old five-field snapshots readable.",
     "Separate workers share validated direct-file transfer and five process-wide media slots. Preserve cancellation, native muxing and atomic publication.",
     "Only resume within the same attempt with matching strong ETag and exact remaining range. Never persist partial bytes for later reuse.",
-    "Exact source choices must not substitute another format. Only explicit fallback may change the format. Count each playlist format once per occurrence."
+    "Exact source choices must not substitute another format. Only explicit fallback may change the format. Count each playlist format once per occurrence.",
+    "Single audio may borrow one spare slot on unmetered networks. Validate the entire suffix and overlap before stopping the original response. Join progress reporting before phase changes."
   ]
 }

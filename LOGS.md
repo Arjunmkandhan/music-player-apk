@@ -113,3 +113,7 @@ Earlier chronological entries are unchanged in Git at ea0da78dd9c2c1ebe9869b21f0
 ## 2027-01-01 IST | Codex GPT-6 | DL-02
 - main based on 521bc76, feat(downloads) for 3.4.0-beta (10). Audio stream mapping, file types, playlist checks, format UI, tests, release documentation and index.
 - Local Kotlin/JUnit run with NewPipe 0.26.5 passed 44 tests. Seven index tests, inventory, context map and whitespace checks passed. Hosted Android CI and device/provider verification tracked separately.
+
+## 2027-01-01 IST | Codex GPT-6 | DL-03
+- main based on 502d192, perf(downloads) for 3.4.1-beta (11). Transfer and worker code, cleanup, tests, release metadata, docs and index.
+- 49 focused JVM tests passed. The controlled per-response timing check in BATCH_ARCHITECTURE.md verified byte equality. Hosted Android CI and physical device checks tracked separately.
