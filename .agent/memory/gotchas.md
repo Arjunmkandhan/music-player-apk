@@ -9,6 +9,7 @@
 - Folder-backed playlists preserve path-based manual overrides and direct-child discovery; STARTED-scoped watcher and periodic fallback; reopen reconciles. See ../index/features/local-sync.json.
 - Playlist reorder must be a complete unique permutation; membership removal must not delete media.
 - Remote batch transfers use direct-file streams. BatchAudioFile checks for an audio sample before publication, reuse and playback. Single and playlist workers share downloadBatchMedia. Append only after validating the strong ETag and full remaining range in the same attempt.
+- SourceAudioFormats.kt preserves WebM audio as .weba. Playlist source: choices are strict, prefer: choices explicitly allow best-audio fallback.
 - Remote import is public/zero-login, no cookies/credentials; max 100 occurrences. Incomplete manifests only add/reactivate, never archive absent tracks or advance full-sync timestamp.
 - Only explicit full-manifest reconciliation advances the remote sync timestamp. Worker completion records transfer status.
 - Room owns durable remote item state. WorkManager progress carries only current transfer snapshots keyed by item ID and attempt.

@@ -2,14 +2,15 @@
 
 ## Download APK
 
-**Drop 3.3.0-beta (build 9)** adds live transfer speed, per-stream time estimates and recovery for interrupted transfers. Android CI publishes the signed APK after verification. If the new assets are pending, use build 8 below. See the [download guide](BATCH_ARCHITECTURE.md) and [optional YouTube account setup](docs/youtube-account.md).
+**Drop 3.4.0-beta (build 10)** shows the original audio files available for a track and lets you check format coverage before importing a playlist. Android CI publishes the signed APK after verification. If the new assets are pending, use build 9 below. See the [download guide](BATCH_ARCHITECTURE.md) and [optional YouTube account setup](docs/youtube-account.md).
 
-[![Download Drop 3.3.0-beta APK](https://img.shields.io/badge/Download_APK-3.3.0--beta-2E7D32?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.3.0-beta/drop-3.3.0-beta.apk)
+[![Download Drop 3.4.0-beta APK](https://img.shields.io/badge/Download_APK-3.4.0--beta-2E7D32?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.4.0-beta/drop-3.4.0-beta.apk)
 
-**[Download Drop 3.3.0-beta APK](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.3.0-beta/drop-3.3.0-beta.apk)** (once published) · [All releases and older APKs](https://github.com/Arjunmkandhan/music-player-apk/releases) · [Release notes](docs/releases/3.3.0-beta.md)
+**[Download Drop 3.4.0-beta APK](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.4.0-beta/drop-3.4.0-beta.apk)** (once published) · [All releases and older APKs](https://github.com/Arjunmkandhan/music-player-apk/releases) · [Release notes](docs/releases/3.4.0-beta.md)
 
 | Version | Android requirement | Channel | Download |
 | --- | --- | --- | --- |
+| 3.4.0-beta (build 10) | Android 8.0+ (API 26) | Beta | [APK](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.4.0-beta/drop-3.4.0-beta.apk) · [SHA-256](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.4.0-beta/drop-3.4.0-beta.apk.sha256) |
 | 3.3.0-beta (build 9) | Android 8.0+ (API 26) | Beta | [APK](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.3.0-beta/drop-3.3.0-beta.apk) · [SHA-256](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.3.0-beta/drop-3.3.0-beta.apk.sha256) |
 | 3.2.0-beta (build 8) | Android 8.0+ (API 26) | Beta | [APK](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.2.0-beta/drop-3.2.0-beta.apk) · [SHA-256](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.2.0-beta/drop-3.2.0-beta.apk.sha256) |
 | 3.1.0-beta (build 7) | Android 8.0+ (API 26) | Beta | [APK](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.1.0-beta/drop-3.1.0-beta.apk) · [SHA-256](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.1.0-beta/drop-3.1.0-beta.apk.sha256) |
@@ -18,11 +19,11 @@
 | 3.0.0-beta (build 4) | Android 8.0+ (API 26) | Beta | [APK](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.0.0-beta/drop.apk) · [SHA-256](https://github.com/Arjunmkandhan/music-player-apk/releases/download/v3.0.0-beta/drop.apk.sha256) |
 | 2.0.0 | Historical candidate | Source/notes only | [Notes](V2_RELEASE_NOTES.md) |
 
-To verify the download on Linux, save both files from the same row in one folder. In that folder run `sha256sum -c drop-3.3.0-beta.apk.sha256` for build 9. The expected result is `drop-3.3.0-beta.apk: OK`.
+To verify the download on Linux, save both files from the same row in one folder. In that folder run `sha256sum -c drop-3.4.0-beta.apk.sha256` for build 10. The expected result is `drop-3.4.0-beta.apk: OK`.
 
 ### Install on Android
 
-1. Download **drop-3.3.0-beta.apk** from the release assets. If you are updating, keep your existing copy of Drop installed.
+1. Download **drop-3.4.0-beta.apk** from the release assets. If you are updating, keep your existing copy of Drop installed.
 2. Open the APK. If prompted, allow your browser or file manager to install unknown apps.
 3. Install Drop, open it and grant only the storage/media permissions you need.
 4. You can turn off the unknown-app installation permission afterward.
@@ -31,7 +32,7 @@ If Android rejects an upgrade because the signing certificate differs (including
 
 ## About
 
-Native Kotlin/Jetpack Compose music and video player for Android. Current source version: **3.3.0-beta**, version code **9**, Room schema **6**, compile/target API 36. Beta quality; not certified stable.
+Native Kotlin/Jetpack Compose music and video player for Android. Current source version: **3.4.0-beta**, version code **10**, Room schema **6**, compile/target API 36. Beta quality; not certified stable.
 
 ## Features
 
@@ -42,6 +43,7 @@ Native Kotlin/Jetpack Compose music and video player for Android. Current source
 - Local video controls and playback settings.
 - Opt-in device-local YouTube history, home topic preference, paginated account library and confirmed account edits with incremental authorization (beta; device verification pending).
 - YouTube search, full-screen playback, [optional account setup](docs/youtube-account.md) and multi-format downloads. Also includes public link import, Spotify/YouTube remote playlist jobs, live transfer progress, retry and cancellation.
+- **Download → Audio** lists direct source files, including FLAC only when available. **Import playlist → Preview playlist → Check audio formats** shows how many tracks offer each format. Drop never converts a compressed stream into FLAC.
 - Download cards show transferred bytes, speed and, when size is known, percentage and estimated time left for the current stream. Remote playlists also show combined speed. Spotify links use public metadata to match YouTube sources.
 - Explicit remote sync, safe archive/purge and recovery; provider support is best-effort.
 

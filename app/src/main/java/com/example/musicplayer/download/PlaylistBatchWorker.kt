@@ -613,7 +613,7 @@ class PlaylistBatchWorker(
         const val KEY_PROGRESS = "batch_progress"
         const val KEY_FINISHED = "batch_finished_items"
         const val KEY_TOTAL = "batch_total_items"
-        private const val MIN_AUTO_MATCH_SCORE = 0.72
+        internal const val MIN_AUTO_MATCH_SCORE = 0.72
         private const val NOTIFICATION_UPDATE_INTERVAL_MS = 1_000L
         private const val BASE_RETRY_MS = 30_000L
         private const val MAX_RETRY_MS = 30 * 60 * 1_000L

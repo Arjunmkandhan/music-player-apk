@@ -12,6 +12,14 @@ Open **Downloads** for individual files. In **Playlist downloads**, expand the s
 
 Use only media you have permission to save. Public import remains capped at 100 occurrences. A partial manifest cannot archive missing entries or mark a full sync. Sync, archive, purge and integrity recovery stay separate.
 
+## Choosing audio
+
+For a single song, open Download and select Audio. You can also paste a public link and choose a recording. The sheet shows each distinct direct file with its original format, bitrate, track name or language and file size when known. The picker skips unidentified formats and segmented manifests. FLAC appears only when the extractor reports a direct FLAC file. A Spotify link shows the formats of the selected YouTube match.
+
+For playlists, preview the link and tap **Check audio formats**. This optional check may take time. It requests metadata for up to 100 occurrences, counts repeated songs independently and counts each format once per occurrence. It stops on provider cooldown. Low-confidence matches are unverified. Start an import without this check to use the usual automatic selection.
+
+Choose a specific format to get its highest advertised bitrate. Missing formats are reported as unavailable unless you enable **Use best audio if unavailable**. Availability can change between the check and the transfer. Existing valid library files are kept. No audio transcoding is performed. WebM audio uses the audio-only suffix `.weba` so it remains in Songs after a rescan. Android playback and remote playlist validation depend on device support for the container and codec.
+
 ## Changes to the transfer path
 
 - Previously single downloads reported every 512 KiB. That delayed feedback on slow links and caused frequent WorkManager writes on fast links. Both workers now sample elapsed time and bytes at 500 ms intervals, with boundary events. After the first interval each rate uses 65% previous speed and 35% new speed. A stalled read can leave the most recent sample on screen until data arrives or the request times out.

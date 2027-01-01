@@ -19,12 +19,18 @@ import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.VideoFile
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,10 +44,7 @@ import com.example.musicplayer.data.youtube.YouTubeStreamBundle
 import com.example.musicplayer.data.youtube.YouTubeStreamOption
 import com.example.musicplayer.ui.components.formatBytes
 
-/**
- * Modal bottom sheet presenting all extracted stream options (4K/1440p/1080p/720p/360p video
- * and M4A/OPUS audio-only tracks) for offline downloading via WorkManager.
- */
+/** Show the direct source files and their available quality and language variants. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FormatSelectionSheet(
@@ -51,6 +54,10 @@ fun FormatSelectionSheet(
 ) {
     val videoOptions = bundle.streams.filter { it.kind != StreamKind.AUDIO_ONLY }
     val audioOptions = bundle.streams.filter { it.kind == StreamKind.AUDIO_ONLY }
+
+    var showAudio by rememberSaveable(bundle.video.url, audioOptions.isNotEmpty()) {
+        mutableStateOf(audioOptions.isNotEmpty())
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -93,41 +100,35 @@ fun FormatSelectionSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(360.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (bundle.streams.isEmpty()) {
-                    item { Text("No direct audio or video files are available for this item.") }
+            if (audioOptions.isNotEmpty() && videoOptions.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = showAudio, onClick = { showAudio = true },
+                        label = { Text("Audio (${audioOptions.size})") },
+                    )
+                    FilterChip(
+                        selected = !showAudio, onClick = { showAudio = false },
+                        label = { Text("Video (${videoOptions.size})") },
+                    )
                 }
-                if (videoOptions.isNotEmpty()) {
-                    item {
-                        Text(
-                            text = "Video + Audio",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    items(items = videoOptions, key = { it.id }) { option ->
-                        FormatOptionRow(option = option, onClick = { onSelectFormat(option) })
-                    }
-                }
-
-                if (audioOptions.isNotEmpty()) {
-                    item {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "Audio Only (Added to Songs)",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.secondary,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    items(items = audioOptions, key = { it.id }) { option ->
-                        FormatOptionRow(option = option, onClick = { onSelectFormat(option) })
+            }
+            if (bundle.streams.isEmpty()) {
+                Text("No direct audio or video files are available for this item.")
+            } else {
+                Text(
+                    if (showAudio) "Original audio formats · Saved to Songs" else "Video with audio",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+                key(showAudio) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().height(360.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(if (showAudio) audioOptions else videoOptions, key = { it.id }) { option ->
+                            FormatOptionRow(option = option, onClick = { onSelectFormat(option) })
+                        }
                     }
                 }
             }
@@ -142,7 +143,7 @@ private fun FormatOptionRow(
 ) {
     val isAudio = option.kind == StreamKind.AUDIO_ONLY
     val badgeText = when {
-        isAudio -> "AUDIO"
+        isAudio -> ".${option.extension}"
         !option.pairedAudioUrl.isNullOrBlank() -> "MP4 MUX"
         option.kind == StreamKind.MUXED_VIDEO -> "MUXED"
         else -> "VIDEO ONLY"
@@ -176,7 +177,7 @@ private fun FormatOptionRow(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "${formatBytes(option.sizeBytes)} • $badgeText",
+                    text = if (option.sizeBytes > 0) "${formatBytes(option.sizeBytes)} · $badgeText" else badgeText,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

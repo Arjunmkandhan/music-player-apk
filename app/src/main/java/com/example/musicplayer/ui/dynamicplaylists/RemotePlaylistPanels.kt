@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import com.example.musicplayer.data.youtube.audioFormatName
 import com.example.musicplayer.download.TransferStats
 import com.example.musicplayer.download.transferSize
 import com.example.musicplayer.download.BatchTransferPhase
@@ -182,7 +183,13 @@ internal fun JobSummary(job: BatchJobEntity, items: List<BatchJobItemEntity>, tr
                 progress = { if (total == 0) 0f else (completed + failed + items.count { it.status == BatchJobItemStatus.SKIPPED || it.status == BatchJobItemStatus.CANCELLED }).toFloat() / total },
                 modifier = Modifier.fillMaxWidth(),
             )
-            Text("Parallel downloads: ${job.concurrencyLimit} • Format: ${job.formatPreference}", style = MaterialTheme.typography.labelSmall)
+            val format = when {
+                job.formatPreference.startsWith("source:") -> audioFormatName(job.formatPreference.substringAfter(':'))
+                job.formatPreference.startsWith("prefer:") -> audioFormatName(job.formatPreference.substringAfter(':')) + " or best audio"
+                job.formatPreference == "audio_best" -> "Best available audio"
+                else -> job.formatPreference
+            }
+            Text("Parallel downloads: ${job.concurrencyLimit} • Format: $format", style = MaterialTheme.typography.labelSmall)
             job.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         }
     }

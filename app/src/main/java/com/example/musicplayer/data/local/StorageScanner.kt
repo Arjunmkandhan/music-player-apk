@@ -137,7 +137,5 @@ class StorageScanner(private val context: Context) {
         const val UNKNOWN_ARTIST = "Unknown artist"
         const val UNKNOWN_ALBUM = "Unknown album"
         const val MUSIC_PLAYER_DIRECTORY = "/MusicPlayer2/"
-        val AUDIO_EXTENSIONS = setOf("mp3", "flac", "m4a", "wav", "ogg", "opus", "aac", "wma")
-        val VIDEO_EXTENSIONS = setOf("mp4", "mkv", "webm", "avi", "mov", "3gp", "m4v")
     }
 }

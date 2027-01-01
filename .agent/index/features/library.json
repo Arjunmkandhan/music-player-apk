@@ -19,7 +19,8 @@
     "app/src/main/java/com/example/musicplayer/ui/songs/",
     "app/src/main/java/com/example/musicplayer/ui/components/MediaArtwork.kt",
     "app/src/main/java/com/example/musicplayer/ui/components/SortChipBar.kt",
-    "app/src/main/java/com/example/musicplayer/ui/components/FastScroller.kt"
+    "app/src/main/java/com/example/musicplayer/ui/components/FastScroller.kt",
+    "app/src/main/java/com/example/musicplayer/data/local/MediaFileTypes.kt"
   ],
   "test_candidates": [
     "app/src/test/java/com/example/musicplayer/data/local/LibraryScanScopeTest.kt",
@@ -32,6 +33,7 @@
     "StorageScanner.discoverFiles"
   ],
   "contracts": [
-    "Quick scan never deletes rows; full scan reconciles only safely missing accessible paths; IO off Main."
+    "Quick scan never deletes rows; full scan reconciles only safely missing accessible paths; IO off Main.",
+    "MediaFileTypes.kt keeps audio-only WebM (.weba) in Songs across registration and scans."
   ]
 }

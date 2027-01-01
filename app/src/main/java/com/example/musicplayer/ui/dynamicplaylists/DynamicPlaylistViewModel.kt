@@ -31,6 +31,8 @@ import com.example.musicplayer.data.source.SourceUrlClassifier
 import com.example.musicplayer.data.source.playlistForImport
 import com.example.musicplayer.data.youtube.YouTubeMatchSnapshotCodec
 import com.example.musicplayer.download.BatchJobRepository
+import com.example.musicplayer.download.PlaylistFormatCheck
+import com.example.musicplayer.download.PlaylistFormats
 import com.example.musicplayer.download.BatchAudioFile
 import com.example.musicplayer.download.DynamicPlaylistArchiveRepository
 import com.example.musicplayer.download.DynamicPlaylistArchiveStats
@@ -86,6 +88,9 @@ class DynamicPlaylistViewModel(
     private val parsers: List<PlaylistSourceParser>,
 ) : ViewModel() {
     private var previewJob: Job? = null
+    private var formatJob: Job? = null
+    private val _formats = MutableStateFlow(PlaylistFormats())
+    internal val formats = _formats.asStateFlow()
     private val syncRepository = DynamicPlaylistSyncRepository(database, jobsRepository, parsers)
     private val storageScanner = StorageScanner(context.applicationContext)
     private val archiveRepository = DynamicPlaylistArchiveRepository(database, storageScanner)
@@ -118,7 +123,32 @@ class DynamicPlaylistViewModel(
     val jobs: StateFlow<List<BatchJobEntity>> = jobsRepository.observeJobs()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
+    internal fun cancelFormatCheck() {
+        formatJob?.cancel()
+        formatJob = null
+        _formats.value = PlaylistFormats()
+        if (_options.value.formatPreference != "mp4") {
+            _options.value = _options.value.copy(formatPreference = BatchJobRepository.DEFAULT_FORMAT_PREFERENCE)
+        }
+    }
+
+    internal fun checkAudioFormats() {
+        val current = _preview.value
+        val manifest = current.manifest ?: return
+        if (_formats.value.checking || current.isLoading) return
+        cancelFormatCheck()
+        val total = manifest.tracks.size.coerceAtMost(MAX_REMOTE_PLAYLIST_TRACKS)
+        _formats.value = PlaylistFormats(checking = true, total = total)
+        formatJob = viewModelScope.launch {
+            val result = PlaylistFormatCheck(context.applicationContext).inspect(manifest) { count ->
+                _formats.value = _formats.value.copy(checked = count)
+            }
+            _formats.value = result
+        }
+    }
+
     fun onUrlChange(value: String) {
+        cancelFormatCheck()
         previewJob?.cancel()
         previewJob = null
         _preview.value = PlaylistPreviewState(url = value)
@@ -131,6 +161,7 @@ class DynamicPlaylistViewModel(
     fun previewPlaylist() {
         val input = _preview.value.url.trim()
         if (input.isBlank() || _preview.value.isLoading) return
+        cancelFormatCheck()
         previewJob = viewModelScope.launch {
             _preview.value = PlaylistPreviewState(url = input, isLoading = true)
             try {
@@ -190,7 +221,7 @@ class DynamicPlaylistViewModel(
 
     fun importPreview(onImported: (Long) -> Unit) {
         val manifest = _preview.value.manifest ?: return
-        if (!manifest.isImportable) return
+        if (!manifest.isImportable || _formats.value.checking || _preview.value.isLoading) return
         val selected = _options.value
         viewModelScope.launch {
             _preview.value = _preview.value.copy(isLoading = true, error = null)
@@ -210,6 +241,7 @@ class DynamicPlaylistViewModel(
                         ),
                     )
                 }
+                cancelFormatCheck()
                 _preview.value = PlaylistPreviewState()
                 _message.value = "Import queued. You can follow each track's progress below."
                 onImported(job.dynamicPlaylistId)

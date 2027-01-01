@@ -108,11 +108,7 @@ class MediaLibraryRepository(
 
     suspend fun insertDownloadedMedia(file: File): MediaItemModel? = withContext(Dispatchers.IO) {
         if (!file.isFile || !file.canRead()) return@withContext null
-        val type = when (file.extension.lowercase()) {
-            in AUDIO_EXTENSIONS -> MediaType.AUDIO
-            in VIDEO_EXTENSIONS -> MediaType.VIDEO
-            else -> return@withContext null
-        }
+        val type = storageScanner.mediaTypeFor(file) ?: return@withContext null
         val candidate = StorageScanner.DiscoveredFile(file, type, file.length(), file.lastModified() / 1_000L)
         val entity = storageScanner.readMetadata(candidate)
         val id = mediaDao.upsert(entity)
@@ -133,8 +129,6 @@ class MediaLibraryRepository(
                 recoverBrowseMove = { BrowseStorageRepository(context.applicationContext, database).recoverMove() },
             )
         }
-        private val AUDIO_EXTENSIONS = setOf("mp3", "flac", "m4a", "wav", "ogg", "opus", "aac", "wma")
-        private val VIDEO_EXTENSIONS = setOf("mp4", "mkv", "webm", "avi", "mov", "3gp", "m4v")
     }
 }
 

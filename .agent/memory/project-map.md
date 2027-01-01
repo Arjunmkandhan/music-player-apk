@@ -15,6 +15,7 @@
 - YouTube account and watch: P/ui/youtube/{YouTubeAccount,YouTubeAccountMenu,WatchScreen,YouTubePlayerView}.kt and P/data/youtube/YouTubeAccountRepository.kt. See docs/youtube-account.md and T/ui/youtube, I/ui/youtube.
 - Local discovery: P/data/youtube/LocalDiscoveryStore.kt and P/ui/youtube/LocalDiscoveryControls.kt; separate no-backup SQLite history/topic preferences; I/ui/youtube/LocalDiscoveryStoreTest.kt.
 - Official account library: P/data/youtube/YouTubeLibraryRepository.kt and P/ui/youtube/YouTubeLibraryPanel.kt; account consent/remembered-channel restore in YouTubeAccount.kt; T/data/youtube/YouTubeLibraryRepositoryTest.kt. No account data or tokens in extraction/playback/download.
+- Source choices: P/data/youtube/SourceAudioFormats.kt, P/data/local/MediaFileTypes.kt, P/download/PlaylistFormatCheck.kt, P/ui/youtube/FormatSelectionSheet.kt and T/download/SourceAudioFormatsTest.kt.
 - Single download: P/download/{DownloadRepository,MediaDownloadWorker,DownloadRetrySelector,NativeMediaMuxer}.kt; T/download.
 - Link import: P/ui/linkimport/ -> P/data/source/{SourceUrlClassifier,PlaylistSourceParser,NewPipePlaylistParser,SpotifyEmbedPlaylistParser,SpotifyTrackMetadataRepository}.kt; T/data/source.
 - Remote playlists: P/ui/dynamicplaylists/ -> P/download/{BatchJobRepository,PlaylistBatchWorker,DynamicPlaylistSyncRepository,DynamicPlaylistArchiveRepository,DynamicPlaylistIntegrityRepository}.kt -> P/data/local/dao/{BatchJobDao,DynamicPlaylistDao}.kt; I/download.

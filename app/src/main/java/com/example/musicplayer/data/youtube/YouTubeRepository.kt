@@ -9,7 +9,6 @@ import org.schabi.newpipe.extractor.MediaFormat
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.search.SearchInfo
-import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.Stream
 import org.schabi.newpipe.extractor.stream.StreamInfo
@@ -168,10 +167,7 @@ class YouTubeRepository {
             }
         }
 
-        // 3. Audio-only streams (M4A and Opus/WebM sorted by bitrate descending).
-        audioStreams.forEachIndexed { index, stream ->
-            options += stream.toAudioOption(index)
-        }
+        options += sourceAudioOptions(audioStreams, directFilesOnly)
 
         return YouTubeStreamBundle(video = videoItem, streams = options)
     }
@@ -193,28 +189,6 @@ class YouTubeRepository {
                     .thenByDescending { it.bitrate },
             )
             .firstOrNull()
-    }
-
-    private fun AudioStream.toAudioOption(index: Int): YouTubeStreamOption {
-        val ext = when (format) {
-            MediaFormat.M4A -> "m4a"
-            MediaFormat.WEBMA_OPUS, MediaFormat.OPUS -> "opus"
-            else -> format?.suffix ?: "m4a"
-        }
-        val kbps = averageBitrate.takeIf { it > 0 } ?: (bitrate / 1000).coerceAtLeast(0)
-        val formatName = if (ext == "opus") "OPUS" else ext.uppercase()
-        val label = if (kbps > 0) "$formatName $kbps kbps" else formatName
-        return YouTubeStreamOption(
-            id = "audio_${itag}_$index",
-            kind = StreamKind.AUDIO_ONLY,
-            label = label,
-            resolution = null,
-            bitrateKbps = kbps,
-            extension = ext,
-            sizeBytes = itagItem?.contentLength?.coerceAtLeast(0L) ?: 0L,
-            streamUrl = content,
-            pairedAudioUrl = null,
-        )
     }
 
     private fun StreamInfoItem.toVideoItem(): YouTubeVideoItem {

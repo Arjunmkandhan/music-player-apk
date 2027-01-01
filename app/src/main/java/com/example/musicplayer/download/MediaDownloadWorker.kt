@@ -143,7 +143,7 @@ class MediaDownloadWorker(
         try {
             downloadToFile(url, temp, title, label, STAGE_DOWNLOADING)
             currentCoroutineContext().ensureActive()
-            return DownloadFilePublisher.publish(temp, directory, baseName, extension)
+            return DownloadFilePublisher.publish(temp, directory, baseName, refreshed?.extension ?: extension)
         } finally {
             temp.delete()
         }

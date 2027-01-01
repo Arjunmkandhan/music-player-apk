@@ -1,15 +1,15 @@
 # Handoff
 
 ## Goal
-Improve single and playlist downloads on main for Drop 3.3.0-beta (9).
+Expose audio choices based on the direct files supplied for a track in Drop 3.4.0-beta (10).
 
 ## Completed
-- Shared direct-file validation, one in-attempt range recovery, single URL refresh, bounded queue, duplicate reuse, progress and speed displays. Added deterministic tests, release notes and guide.
-- 38 focused JVM tests passed locally using the Kotlin compiler and the production user-agent constant in isolation. Index and context checks passed. Build 8 assets are listed on GitHub.
+- Single picker, WebM audio naming, shared suffix recognition, playlist coverage, explicit fallback and legacy retries. Release metadata and regression tests added.
+- 44 focused JVM tests passed with the pinned NewPipe extractor. Inventory and context checks passed. Previous release 3.3.0-beta passed Android CI 53126221689.
 
 ## Constraints and risks
-- Preserve separate worker inputs, Room schema 6, public-only metadata matching and the 100-occurrence cap. A speed sample covers the current stream only.
-- Physical-device playback, network/provider, signing upgrade and OAuth acceptance remain outstanding. Review provider policy before wider OAuth availability.
+- Use only identified direct source audio. Spotify choices come from a matched recording. Format checks are optional and stop on provider cooldown. No conversion or new Room schema.
+- Device codec support, real provider availability and upgrade testing remain open.
 
 ## Next step
-Check Android CI for the release commit and the v3.3.0-beta assets. Follow the device checklist in BATCH_ARCHITECTURE.md.
+Check the build 10 Android CI and signed release assets. Verify audio options, library rescan and mixed playlist choices on a device.

@@ -3,6 +3,10 @@ package com.example.musicplayer.ui.dynamicplaylists
 // Context: Remote playlist list, bulk deletion and import.
 
 import com.example.musicplayer.ui.components.SortChipBar
+import com.example.musicplayer.data.youtube.audioFormatName
+import com.example.musicplayer.download.PlaylistFormats
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
@@ -248,6 +252,7 @@ private fun PlaylistImportDialog(
     onImported: (Long) -> Unit,
 ) {
     val options by viewModel.options.collectWhileStarted(PlaylistImportOptions())
+    val formats by viewModel.formats.collectWhileStarted(PlaylistFormats())
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Import a remote playlist") },
@@ -289,19 +294,7 @@ private fun PlaylistImportDialog(
                     Divider()
                     Text("Download settings", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text("Format", style = MaterialTheme.typography.labelMedium)
-                    listOf("audio_best" to "Best audio", "m4a" to "M4A audio", "opus" to "Opus audio", "mp4" to "Best MP4 video").forEach { (value, label) ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(label, style = MaterialTheme.typography.bodyMedium)
-                            androidx.compose.material3.RadioButton(
-                                selected = options.formatPreference == value,
-                                onClick = { viewModel.updateOptions(options.copy(formatPreference = value)) },
-                            )
-                        }
-                    }
+                    PlaylistFormatOptions(viewModel, options, formats, preview.isLoading)
                     Text("Parallel downloads: ${options.concurrency}", style = MaterialTheme.typography.labelMedium)
                     Slider(
                         value = options.concurrency.toFloat(),
@@ -335,7 +328,7 @@ private fun PlaylistImportDialog(
                     viewModel.importPreview(onImported)
                 },
                 enabled = preview.manifest?.tracks?.isNotEmpty() == true &&
-                    preview.error == null &&
+                    preview.error == null && !formats.checking &&
                     !preview.isLoading,
             ) {
                 if (preview.isLoading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -344,6 +337,68 @@ private fun PlaylistImportDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+@Composable
+private fun PlaylistFormatOptions(
+    viewModel: DynamicPlaylistViewModel,
+    options: PlaylistImportOptions,
+    formats: PlaylistFormats,
+    busy: Boolean,
+) {
+    val choice = options.formatPreference
+    val fallback = choice.startsWith("prefer:")
+    val selected = if (fallback) "source:" + choice.substringAfter(':') else choice
+    val rows = buildList {
+        add("audio_best" to "Best available audio")
+        formats.counts.toSortedMap().forEach { (key, count) ->
+            add("source:$key" to "${audioFormatName(key)} · $count of ${formats.total}")
+        }
+        add("mp4" to "Best MP4 video")
+    }
+    rows.forEach { (value, label) ->
+        Row(
+            Modifier.fillMaxWidth().selectable(
+                selected = selected == value, enabled = !busy, role = Role.RadioButton,
+                onClick = { viewModel.updateOptions(options.copy(formatPreference = value)) },
+            ).padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            androidx.compose.material3.RadioButton(selected = selected == value, onClick = null)
+            Text(label, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+    if (selected.startsWith("source:")) {
+        SettingSwitch(
+            title = "Use best audio if unavailable",
+            checked = fallback,
+            onCheckedChange = {
+                val prefix = if (it) "prefer:" else "source:"
+                viewModel.updateOptions(options.copy(formatPreference = prefix + selected.substringAfter(':')))
+            },
+        )
+        if (!fallback) Text(
+            "Tracks missing this format will be marked unavailable. You can retry them later.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+    if (formats.checking) {
+        Text("Checking audio formats · ${formats.checked} of ${formats.total}")
+        TextButton(onClick = viewModel::cancelFormatCheck) { Text("Stop checking") }
+    } else {
+        OutlinedButton(onClick = viewModel::checkAudioFormats, enabled = !busy) {
+            Text(if (formats.total == 0) "Check audio formats" else "Check formats again")
+        }
+        val message = when {
+            formats.paused -> "Provider cooldown. Showing results for ${formats.checked} of ${formats.total} tracks."
+            formats.total == 0 -> "Optional. Checks each track before import. Large playlists can take a while."
+            formats.unresolved > 0 -> "Couldn’t verify ${formats.unresolved} tracks. Counts include confirmed formats only."
+            formats.counts.isEmpty() -> "No direct audio files found."
+            else -> "Counts show tracks offering each format. Drop selects the highest available bitrate in that format."
+        }
+        Text(message, style = MaterialTheme.typography.bodySmall)
+    }
 }
 
 @Composable
@@ -377,7 +432,7 @@ private fun SettingSwitch(title: String, checked: Boolean, onCheckedChange: (Boo
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(title, style = MaterialTheme.typography.bodyMedium)
+        Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

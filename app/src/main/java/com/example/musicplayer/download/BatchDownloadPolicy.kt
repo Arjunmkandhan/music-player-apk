@@ -2,6 +2,7 @@ package com.example.musicplayer.download
 
 // Context: Selects compatible batch formats and refreshes rejected media URLs once.
 
+import com.example.musicplayer.data.youtube.sourceAudioKey
 import com.example.musicplayer.data.youtube.StreamKind
 import com.example.musicplayer.data.youtube.YouTubeStreamOption
 import java.io.IOException
@@ -61,14 +62,31 @@ internal fun selectBatchStream(
     }
 
     val audio = compatible.filter { it.kind == StreamKind.AUDIO_ONLY }.sortedByDescending { it.bitrateKbps }
+    if (preference.startsWith("source:") || preference.startsWith("prefer:")) {
+        val key = preference.substringAfter(':')
+        return audio.firstOrNull { it.sourceAudioKey == key }
+            ?: if (preference.startsWith("prefer:")) audio.firstOrNull() else null
+    }
+    // Old jobs saved a preference with fallback, including Opus inside WebM.
     val preferredExtension = when {
         preference.equals("m4a", ignoreCase = true) || preference.startsWith("audio_m4a", ignoreCase = true) -> "m4a"
         preference.equals("opus", ignoreCase = true) || preference.startsWith("audio_opus", ignoreCase = true) -> "opus"
         else -> null
     }
     if (preferredExtension != null) {
-        return audio.firstOrNull { it.extension.equals(preferredExtension, ignoreCase = true) }
+        return audio.firstOrNull {
+            it.extension.equals(preferredExtension, ignoreCase = true) ||
+                (preferredExtension == "opus" && it.sourceAudioKey == "weba-opus")
+        }
             ?: audio.firstOrNull()
     }
     return audio.firstOrNull() ?: compatible.filter { it.kind == StreamKind.MUXED_VIDEO }.maxByOrNull { it.bitrateKbps }
 }
+
+// Count occurrences, not bitrate variants. Only retain keys when checking a large playlist.
+internal fun audioKeys(options: List<YouTubeStreamOption>): Set<String> =
+    options.filter { it.kind == StreamKind.AUDIO_ONLY && DownloadFilePublisher.supportsExtension(it.extension) }
+        .mapTo(linkedSetOf()) { it.sourceAudioKey }
+
+internal fun audioCoverage(tracks: List<Set<String>>): Map<String, Int> =
+    tracks.flatten().groupingBy { it }.eachCount()

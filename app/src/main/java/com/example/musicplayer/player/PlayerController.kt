@@ -2,6 +2,8 @@ package com.example.musicplayer.player
 
 // Context: Connects UI state and queue commands to Media3.
 
+import com.example.musicplayer.data.local.AUDIO_EXTENSIONS
+import com.example.musicplayer.data.local.VIDEO_EXTENSIONS
 import android.content.ComponentName
 import android.content.Context
 import android.app.Application
@@ -459,7 +461,5 @@ class PlayerController(context: Context) : AutoCloseable {
         const val EXTRA_SIZE_BYTES = "music_player_size_bytes"
         const val EXTRA_DATE_ADDED_SEC = "music_player_date_added_sec"
         const val EXTRA_IS_YOUTUBE_DOWNLOAD = "music_player_is_youtube_download"
-        val AUDIO_EXTENSIONS = setOf("mp3", "flac", "m4a", "wav", "ogg", "opus", "aac", "wma")
-        val VIDEO_EXTENSIONS = setOf("mp4", "mkv", "webm", "avi", "mov", "3gp", "m4v")
     }
 }

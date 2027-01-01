@@ -13,7 +13,7 @@ enum class StreamKind {
     /** High-resolution adaptive video track (480p..2160p) that requires pairing with [YouTubeStreamOption.pairedAudioUrl]. */
     VIDEO_ONLY,
 
-    /** Audio-only adaptive track (M4A/AAC or WebM/Opus). */
+    /** Audio-only track in the container supplied by the source. */
     AUDIO_ONLY,
 }
 

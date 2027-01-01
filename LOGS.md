@@ -109,3 +109,7 @@ Earlier chronological entries are unchanged in Git at ea0da78dd9c2c1ebe9869b21f0
 ## 2027-01-01 IST | Codex GPT-6 | DL-01
 - main based on 4bb57af, feat(downloads) for 3.3.0-beta (9). Workers, direct formats, progress UI, tests, release docs and index. No schema, dependency, signing or permission changes.
 - Four recovery cases failed on the old transfer path. The final isolated Kotlin/JUnit run passed 38 tests including cancellation, range validation and 100-entry dispatch. The harness used the app user-agent constant without the NewPipe bridge. Seven index tests, inventory, parser, context map and whitespace gates passed. Android CI, signed assets and device/provider acceptance require separate verification.
+
+## 2027-01-01 IST | Codex GPT-6 | DL-02
+- main based on 521bc76, feat(downloads) for 3.4.0-beta (10). Audio stream mapping, file types, playlist checks, format UI, tests, release documentation and index.
+- Local Kotlin/JUnit run with NewPipe 0.26.5 passed 44 tests. Seven index tests, inventory, context map and whitespace checks passed. Hosted Android CI and device/provider verification tracked separately.

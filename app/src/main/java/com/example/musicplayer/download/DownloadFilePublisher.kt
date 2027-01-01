@@ -2,6 +2,8 @@ package com.example.musicplayer.download
 
 // Context: Stages and validates files before publishing completed downloads.
 
+import com.example.musicplayer.data.local.AUDIO_EXTENSIONS
+import com.example.musicplayer.data.local.VIDEO_EXTENSIONS
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -15,10 +17,7 @@ import java.util.concurrent.TimeUnit
 internal object DownloadFilePublisher {
     private val publishLock = Any()
 
-    private val supportedExtensions = setOf(
-        "mp3", "flac", "m4a", "wav", "ogg", "opus", "aac", "wma",
-        "mp4", "mkv", "webm", "avi", "mov", "3gp", "m4v",
-    )
+    private val supportedExtensions = AUDIO_EXTENSIONS + VIDEO_EXTENSIONS
 
     fun supportsExtension(extension: String): Boolean =
         extension.trim().removePrefix(".").lowercase(Locale.ROOT) in supportedExtensions

@@ -36,6 +36,7 @@
     "BatchJobRepository.reconcileSyncManifest"
   ],
   "contracts": [
-    "Explicit sync only; incomplete manifests cannot archive absent entries or advance full-sync timestamp; confirm purge."
+    "Explicit sync only; incomplete manifests cannot archive absent entries or advance full-sync timestamp; confirm purge.",
+    "Optional format checks use the import cap, matching confidence and extraction cooldown. Store no signed URLs from checks."
   ]
 }
